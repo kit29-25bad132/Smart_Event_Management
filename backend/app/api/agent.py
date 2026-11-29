@@ -1,0 +1,51 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from sqlalchemy.orm import Session
+from typing import Annotated
+
+from app.agent.graph import run_agent
+from app.agent.model import ChatCompletionsSelector
+from app.core.config import get_settings
+from app.core.dependencies import get_current_user, require_admin
+from app.db.session import get_db
+from app.models import User
+
+router = APIRouter(prefix="/api/agent", tags=["agent"])
+
+
+class AgentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+    allow_create: bool = Field(default=False, strict=True)
+
+
+class AgentResponse(BaseModel):
+    intent: str | None
+    tool_results: list[dict]
+    final_response: str
+
+
+def get_selector() -> ChatCompletionsSelector:
+    settings = get_settings()
+    if not settings.agent_model_endpoint or not settings.agent_model:
+        raise HTTPException(503, "Event assistant model is not configured")
+    key = settings.agent_model_api_key
+    return ChatCompletionsSelector(
+        str(settings.agent_model_endpoint), settings.agent_model,
+        key.get_secret_value() if key else None,
+    )
+
+
+@router.post("/chat", response_model=AgentResponse)
+def chat(data: AgentRequest, user: User = Depends(get_current_user),
+         db: Session = Depends(get_db)):
+    if data.allow_create:
+        require_admin(user)
+    state = run_agent(data.message, user, db, get_selector(), allow_create=data.allow_create)
+    return AgentResponse(
+        intent=state["intent"],
+        tool_results=state["tool_results"],
+        final_response=state["final_response"],
+    )

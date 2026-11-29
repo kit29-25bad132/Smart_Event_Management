@@ -247,3 +247,42 @@ def test_concurrent_overlapping_venue_booking():
     finally:
         with Session(test_engine) as cleanup:
             cleanup.execute(delete(Event).where(Event.venue_id == venue_id)); cleanup.execute(delete(User).where(User.id == admin_id)); cleanup.execute(delete(Venue).where(Venue.id == venue_id)); cleanup.commit()
+
+
+def test_agent_creates_searches_and_retrieves_published_event(client, db_session, monkeypatch):
+    from unittest.mock import Mock
+
+    from app.agent.graph import ToolCall
+    from app.api import agent
+
+    admin = _admin(db_session)
+    login = client.post("/api/auth/login", json={"email": admin.email, "password": "AdminPass123!"})
+    token = login.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    venue = _venue(client, token)
+    title = f"Agent demonstration {uuid4().hex}"
+    start = datetime.now(timezone.utc) + timedelta(days=2)
+    selector = Mock()
+    monkeypatch.setattr(agent, "get_selector", lambda: selector)
+    selector.select.return_value = ToolCall(name="create_event", arguments={
+        "title": title, "venue_id": venue["id"], "starts_at": start.isoformat(),
+        "ends_at": (start + timedelta(hours=2)).isoformat(), "capacity": 10,
+        "status": "PUBLISHED",
+    })
+
+    created = client.post("/api/agent/chat", headers=headers,
+                          json={"message": "Create a published event", "allow_create": True})
+    assert created.status_code == 200
+    event = created.json()["tool_results"][0]
+    assert event["title"] == title
+    assert event["created_by"] == str(admin.id)
+
+    selector.select.return_value = ToolCall(name="search_events", arguments={"q": title})
+    found = client.post("/api/agent/chat", headers=headers, json={"message": f"Find {title}"})
+    assert found.status_code == 200
+    assert found.json()["tool_results"][0]["events"] == [event]
+
+    selector.select.return_value = ToolCall(name="get_event_details", arguments={"event_id": event["id"]})
+    details = client.post("/api/agent/chat", headers=headers, json={"message": f"Show {event['id']}"})
+    assert details.status_code == 200
+    assert details.json()["tool_results"] == [event]

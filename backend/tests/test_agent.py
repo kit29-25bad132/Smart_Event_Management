@@ -1,5 +1,6 @@
 from unittest.mock import Mock
 from uuid import uuid4
+from app.agent.tools import TOOLS
 
 import httpx
 import pytest
@@ -106,6 +107,68 @@ def test_agent_endpoint_uses_authenticated_role(monkeypatch):
     assert response.status_code == 403
     selector.assert_not_called()
 
+@pytest.mark.parametrize(
+    "message,role,expected_intent",
+    [
+        (
+            f"CONFIRM CANCEL EVENT {uuid4()}",
+            UserRole.ADMIN,
+            "cancel_event",
+        ),
+        (
+            f"CONFIRM CANCEL REGISTRATION {uuid4()}",
+            UserRole.USER,
+            "cancel_registration",
+        ),
+    ],
+)
+def test_confirmation_endpoint_does_not_initialize_selector(
+    monkeypatch,
+    message,
+    role,
+    expected_intent,
+):
+    user = User(id=uuid4(), role=role)
+    db = Mock(spec=Session)
+
+    monkeypatch.setitem(
+        app.dependency_overrides,
+        get_current_user,
+        lambda: user,
+    )
+    monkeypatch.setitem(
+        app.dependency_overrides,
+        get_db,
+        lambda: db,
+    )
+
+    get_selector = Mock(
+        side_effect=AssertionError(
+            "Selector must not be initialized for exact confirmations"
+        )
+    )
+    monkeypatch.setattr(agent, "get_selector", get_selector)
+
+    run = Mock(
+        return_value={
+            "intent": expected_intent,
+            "tool_results": [],
+            "final_response": "Cancellation confirmation processed.",
+        }
+    )
+    monkeypatch.setattr(agent, "run_agent", run)
+
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/agent/chat",
+            json={"message": message},
+        )
+
+    assert response.status_code == 200
+    assert run.call_count == 1
+    assert run.call_args.args[0] == message
+    assert run.call_args.args[3] is None
+    get_selector.assert_not_called()
 
 def test_http_model_adapter_parses_a_structured_call(monkeypatch):
     response = httpx.Response(200, request=httpx.Request("POST", "https://example.test"), json={
@@ -122,3 +185,269 @@ def test_http_model_adapter_parses_a_structured_call(monkeypatch):
 
     assert call == ToolCall(name="search_events", arguments={"q": "Python"})
     assert post.call_args.kwargs["json"]["tools"][0]["function"]["name"] == "search_events"
+
+
+# ---------------------------------------------------------
+# Phase 4: Event Operations Agent tests
+# ---------------------------------------------------------
+
+def test_cancellation_request_requires_confirmation():
+    user = User(id=uuid4(), role=UserRole.ADMIN)
+    selector = Mock()
+    db = Mock(spec=Session)
+
+    state = run_agent(
+        "Cancel event",
+        user,
+        db,
+        selector,
+    )
+
+    assert "CONFIRM CANCEL EVENT" in state["final_response"]
+    assert state["tool_results"] == []
+    selector.select.assert_not_called()
+
+
+def test_cancel_event_requires_admin(monkeypatch):
+    event_id = uuid4()
+    cancel = Mock()
+
+    schema = TOOLS["cancel_event"][0]
+
+    monkeypatch.setitem(
+        TOOLS,
+        "cancel_event",
+        (schema, cancel, "Cancel an event"),
+    )
+
+    user = User(id=uuid4(), role=UserRole.USER)
+    selector = Mock()
+    db = Mock(spec=Session)
+
+    state = run_agent(
+        f"CONFIRM CANCEL EVENT {event_id}",
+        user,
+        db,
+        selector,
+    )
+
+    assert state["tool_results"] == []
+    assert "Only an administrator" in state["final_response"]
+    cancel.assert_not_called()
+    selector.select.assert_not_called()
+
+
+def test_confirmed_event_cancellation(monkeypatch):
+    event_id = uuid4()
+    cancel = Mock(
+        return_value={
+            "id": str(event_id),
+            "title": "Python Workshop",
+        }
+    )
+
+    schema = TOOLS["cancel_event"][0]
+
+    monkeypatch.setitem(
+        TOOLS,
+        "cancel_event",
+        (schema, cancel, "Cancel an event"),
+    )
+
+    user = User(id=uuid4(), role=UserRole.ADMIN)
+    selector = Mock()
+    db = Mock(spec=Session)
+
+    state = run_agent(
+        f"CONFIRM CANCEL EVENT {event_id}",
+        user,
+        db,
+        selector,
+    )
+
+    cancel.assert_called_once()
+
+    assert cancel.call_args.args[0] is db
+    assert cancel.call_args.args[1] is user
+    assert cancel.call_args.args[2].event_id == event_id
+
+    assert len(state["tool_results"]) == 1
+    assert "Python Workshop" in state["final_response"]
+    selector.select.assert_not_called()
+
+
+def test_confirmed_registration_cancellation_uses_authenticated_user(
+    monkeypatch,
+):
+    event_id = uuid4()
+    cancel = Mock(
+        return_value={
+            "event_id": str(event_id),
+        }
+    )
+
+    schema = TOOLS["cancel_registration"][0]
+
+    monkeypatch.setitem(
+        TOOLS,
+        "cancel_registration",
+        (schema, cancel, "Cancel own registration"),
+    )
+
+    user = User(id=uuid4(), role=UserRole.USER)
+    selector = Mock()
+    db = Mock(spec=Session)
+
+    state = run_agent(
+        f"CONFIRM CANCEL REGISTRATION {event_id}",
+        user,
+        db,
+        selector,
+    )
+
+    cancel.assert_called_once()
+
+    assert cancel.call_args.args[0] is db
+    assert cancel.call_args.args[1] is user
+    assert cancel.call_args.args[2].event_id == event_id
+
+    assert "registration" in state["final_response"].lower()
+    selector.select.assert_not_called()
+
+
+def test_cancellation_tools_are_hidden_from_llm():
+    user = User(id=uuid4(), role=UserRole.ADMIN)
+    selector = Mock()
+    selector.select.return_value = None
+
+    run_agent(
+        "Find Python events",
+        user,
+        Mock(spec=Session),
+        selector,
+    )
+
+    offered_tools = {
+        item["name"]
+        for item in selector.select.call_args.args[1]
+    }
+
+    assert "cancel_event" not in offered_tools
+    assert "cancel_registration" not in offered_tools
+
+
+def test_search_then_register_when_exactly_one_event_matches(
+    monkeypatch,
+    event,
+):
+    search_schema = TOOLS["search_events"][0]
+    register_schema = TOOLS["register_participant"][0]
+
+    search = Mock(
+        return_value={
+            "events": [event],
+            "total": 1,
+        }
+    )
+
+    register = Mock(
+        return_value={
+            "event_id": str(event["id"]),
+        }
+    )
+
+    monkeypatch.setitem(
+        TOOLS,
+        "search_events",
+        (search_schema, search, "Search events"),
+    )
+
+    monkeypatch.setitem(
+        TOOLS,
+        "register_participant",
+        (register_schema, register, "Register participant"),
+    )
+
+    selector = Mock()
+    selector.select.side_effect = [
+        ToolCall(
+            name="search_events",
+            arguments={"q": "Python"},
+        ),
+        ToolCall(
+            name="register_participant",
+            arguments={"event_id": str(event["id"])},
+        ),
+    ]
+
+    user = User(id=uuid4(), role=UserRole.USER)
+    db = Mock(spec=Session)
+
+    state = run_agent(
+        "Find Python workshops and register me",
+        user,
+        db,
+        selector,
+    )
+
+    assert selector.select.call_count == 2
+    search.assert_called_once()
+    register.assert_called_once()
+
+    # Registration must use the authenticated user.
+    assert register.call_args.args[0] is db
+    assert register.call_args.args[1] is user
+    assert register.call_args.args[2].event_id == event["id"]
+
+    assert len(state["tool_calls"]) == 2
+    assert len(state["tool_results"]) == 2
+    assert "Registration successful" in state["final_response"]
+
+
+def test_multiple_matching_events_require_user_selection(
+    monkeypatch,
+    event,
+):
+    second_event = {
+        **event,
+        "id": uuid4(),
+        "title": "Advanced Python Workshop",
+    }
+
+    search_schema = TOOLS["search_events"][0]
+
+    search = Mock(
+        return_value={
+            "events": [event, second_event],
+            "total": 2,
+        }
+    )
+
+    monkeypatch.setitem(
+        TOOLS,
+        "search_events",
+        (search_schema, search, "Search events"),
+    )
+
+    selector = Mock()
+    selector.select.return_value = ToolCall(
+        name="search_events",
+        arguments={"q": "Python"},
+    )
+
+    user = User(id=uuid4(), role=UserRole.USER)
+
+    state = run_agent(
+        "Find Python workshops and register me",
+        user,
+        Mock(spec=Session),
+        selector,
+    )
+
+    assert selector.select.call_count == 1
+    assert len(state["tool_calls"]) == 1
+    assert len(state["tool_results"]) == 1
+
+    assert "multiple matching events" in state["final_response"].lower()
+    assert event["title"] in state["final_response"]
+    assert second_event["title"] in state["final_response"]

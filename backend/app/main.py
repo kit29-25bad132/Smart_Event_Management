@@ -40,7 +40,24 @@ async def http_error(request: Request, exc: HTTPException):
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
-    return JSONResponse(status_code=422, content=_error("VALIDATION_ERROR", "Request validation failed", request, exc.errors()))
+    errors = exc.errors()
+
+    for error in errors:
+        if isinstance(error.get("input"), bytes):
+            error["input"] = error["input"].decode(
+                "utf-8",
+                errors="replace",
+            )
+
+    return JSONResponse(
+        status_code=422,
+        content=_error(
+            "VALIDATION_ERROR",
+            "Request validation failed",
+            request,
+            errors,
+        ),
+    )
 
 @app.exception_handler(IntegrityError)
 async def integrity_error(request: Request, _: IntegrityError):

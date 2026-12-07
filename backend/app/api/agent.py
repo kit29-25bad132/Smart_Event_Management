@@ -1,9 +1,10 @@
+
+import re
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.orm import Session
-from typing import Annotated
 
 from app.agent.graph import run_agent
 from app.agent.model import ChatCompletionsSelector
@@ -17,7 +18,16 @@ router = APIRouter(prefix="/api/agent", tags=["agent"])
 
 class AgentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+
+    message: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True,
+            min_length=1,
+            max_length=4000,
+        ),
+    ]
+
     allow_create: bool = Field(default=False, strict=True)
 
 
@@ -29,21 +39,71 @@ class AgentResponse(BaseModel):
 
 def get_selector() -> ChatCompletionsSelector:
     settings = get_settings()
+
     if not settings.agent_model_endpoint or not settings.agent_model:
-        raise HTTPException(503, "Event assistant model is not configured")
+        raise HTTPException(
+            status_code=503,
+            detail="Event assistant model is not configured",
+        )
+
     key = settings.agent_model_api_key
+
     return ChatCompletionsSelector(
-        str(settings.agent_model_endpoint), settings.agent_model,
+        str(settings.agent_model_endpoint),
+        settings.agent_model,
         key.get_secret_value() if key else None,
     )
 
 
+def is_confirmation_only(message: str) -> bool:
+    return bool(
+        re.fullmatch(
+            r"\s*CONFIRM CANCEL (?:EVENT|REGISTRATION) "
+            r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-"
+            r"[0-9a-f]{4}-[0-9a-f]{12}\s*",
+            message,
+            re.IGNORECASE,
+        )
+    )
+
+
+def is_cancellation_request(message: str) -> bool:
+    """Identify cancellation requests handled directly by the agent graph."""
+    has_cancel = re.search(r"\bcancel\b", message, re.IGNORECASE)
+    has_target = re.search(
+        r"\b(event|registration)\b",
+        message,
+        re.IGNORECASE,
+    )
+    return bool(has_cancel and has_target)
+
+
 @router.post("/chat", response_model=AgentResponse)
-def chat(data: AgentRequest, user: User = Depends(get_current_user),
-         db: Session = Depends(get_db)):
+def chat(
+    data: AgentRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     if data.allow_create:
         require_admin(user)
-    state = run_agent(data.message, user, db, get_selector(), allow_create=data.allow_create)
+
+    # Cancellation handling is deterministic and does not require an LLM.
+    if (
+        is_confirmation_only(data.message)
+        or is_cancellation_request(data.message)
+    ):
+        selector = None
+    else:
+        selector = get_selector()
+
+    state = run_agent(
+        data.message,
+        user,
+        db,
+        selector,
+        allow_create=data.allow_create,
+    )
+
     return AgentResponse(
         intent=state["intent"],
         tool_results=state["tool_results"],

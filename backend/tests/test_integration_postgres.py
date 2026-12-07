@@ -121,6 +121,52 @@ def test_registration_duplicate_capacity_and_cancellation(client, db_session):
     assert client.post(f"/api/events/{event['id']}/register", headers={"Authorization": f"Bearer {other['access_token']}"}).status_code == 409
     assert client.delete(f"/api/events/{event['id']}/register", headers=headers).status_code == 200
 
+def test_user_cannot_cancel_another_users_registration(client, db_session):
+    """A user can only cancel their own active registration."""
+
+    admin = _admin(db_session)
+    admin_token = client.post(
+        "/api/auth/login",
+        json={
+            "email": admin.email,
+            "password": "AdminPass123!",
+        },
+    ).json()["access_token"]
+
+    venue = _venue(client, admin_token)
+    event = _event(client, admin_token, venue["id"])
+
+    user_a, _ = _register(client)
+    user_b, _ = _register(client)
+
+    headers_a = {
+        "Authorization": f"Bearer {user_a['access_token']}"
+    }
+    headers_b = {
+        "Authorization": f"Bearer {user_b['access_token']}"
+    }
+
+    # User A registers successfully.
+    registered = client.post(
+        f"/api/events/{event['id']}/register",
+        headers=headers_a,
+    )
+    assert registered.status_code == 201
+
+    # User B must not be able to cancel User A's registration.
+    rejected = client.delete(
+        f"/api/events/{event['id']}/register",
+        headers=headers_b,
+    )
+    assert rejected.status_code == 404
+
+    # User A's registration must still be active.
+    cancelled = client.delete(
+        f"/api/events/{event['id']}/register",
+        headers=headers_a,
+    )
+    assert cancelled.status_code == 200
+
 def test_invalid_token_and_validation_error_contract(client):
     invalid = client.get("/api/auth/me", headers={"Authorization": "Bearer invalid"})
     assert invalid.status_code == 401; assert invalid.json()["error"]["code"] == "HTTP_401"
@@ -162,6 +208,84 @@ def test_event_update_cancel_and_registration_listing(client, db_session):
     assert client.get(f"/api/events/{event['id']}/registrations", headers={"Authorization": f"Bearer {token}"}).status_code == 200
     assert client.post(f"/api/events/{event['id']}/cancel", headers={"Authorization": f"Bearer {token}"}).status_code == 200
     assert client.post(f"/api/events/{event['id']}/register", headers=user_headers).status_code == 409
+
+def test_event_capacity_cannot_be_reduced_below_active_registrations(
+    client,
+    db_session,
+):
+    """Capacity cannot be reduced below active registrations."""
+
+    admin = _admin(db_session)
+    admin_token = client.post(
+        "/api/auth/login",
+        json={
+            "email": admin.email,
+            "password": "AdminPass123!",
+        },
+    ).json()["access_token"]
+
+    admin_headers = {
+        "Authorization": f"Bearer {admin_token}"
+    }
+
+    venue = _venue(client, admin_token)
+    event = _event(
+        client,
+        admin_token,
+        venue["id"],
+        capacity=10,
+    )
+
+    user_a, _ = _register(client)
+    user_b, _ = _register(client)
+
+    headers_a = {
+        "Authorization": f"Bearer {user_a['access_token']}"
+    }
+    headers_b = {
+        "Authorization": f"Bearer {user_b['access_token']}"
+    }
+
+    # Both users successfully register.
+    first = client.post(
+        f"/api/events/{event['id']}/register",
+        headers=headers_a,
+    )
+    second = client.post(
+        f"/api/events/{event['id']}/register",
+        headers=headers_b,
+    )
+
+    assert first.status_code == 201
+    assert second.status_code == 201
+
+    # Capacity cannot be reduced to 1 while 2 registrations are active.
+    rejected = client.patch(
+        f"/api/events/{event['id']}",
+        headers=admin_headers,
+        json={"capacity": 1},
+    )
+
+    assert rejected.status_code == 409
+    assert "2 active registrations" in str(rejected.json())
+
+    # Cancel one registration.
+    cancelled = client.delete(
+        f"/api/events/{event['id']}/register",
+        headers=headers_b,
+    )
+
+    assert cancelled.status_code == 200
+
+    # Now reducing capacity to 1 should succeed.
+    accepted = client.patch(
+        f"/api/events/{event['id']}",
+        headers=admin_headers,
+        json={"capacity": 1},
+    )
+
+    assert accepted.status_code == 200
+    assert accepted.json()["capacity"] == 1
 
 def test_transaction_rollback_isolation(client):
     _, email = _register(client)

@@ -1,54 +1,54 @@
-# Agentic AI Smart Event Management System
+## Phase 4 — Event Operations Agent
 
-Phase 0 establishes the development foundation for an internship project that will grow into an event-management platform with agentic AI workflows.
+Phase 4 extends the initial LangGraph agent foundation with event-management operations. The assistant can interpret user requests, select validated tools, and execute operations through the existing backend services.
 
-## Implemented now
+### Implemented Operations
 
-- Next.js, React, TypeScript, and Tailwind landing page
-- FastAPI application with `/api/health` and `/api/ready`
-- Environment-based frontend API URL and backend CORS
-- Basic backend tests and Windows PowerShell setup documentation
-- Phase 2 non-AI backend foundation: PostgreSQL/SQLAlchemy/Alembic design, JWT authentication, RBAC, venues, events and registrations
+The Event Operations Agent provides eight tools:
 
-## Phase 3 — Agent foundation
+1. `search_events` — Search published events.
+2. `get_event_details` — Retrieve details of a published event.
+3. `create_event` — Create events with administrator authorization.
+4. `update_event` — Update existing events with administrator authorization.
+5. `cancel_event` — Cancel events with administrator authorization and explicit confirmation.
+6. `check_venue_availability` — Check venue booking conflicts for a requested time range.
+7. `register_participant` — Register the authenticated user for an event.
+8. `cancel_registration` — Cancel the authenticated user's own registration with explicit confirmation.
 
-Phase 3 adds an assistant to the FastAPI backend. A signed-in user can ask it to search published events or look up an event by ID. An admin can also ask it to create an event by setting `allow_create` to `true` in the request.
+### Agent Workflow
 
-### How a request works
+1. An authenticated user sends a natural-language request through `POST /api/agent/chat`.
+2. The LangGraph workflow determines the appropriate operation and selects an available tool.
+3. Pydantic validates the tool arguments.
+4. The tool adapter invokes the existing event or registration service.
+5. Backend services enforce business rules and interact with PostgreSQL.
+6. The assistant returns the operation result to the user.
 
-1. `POST /api/agent/chat` checks the user's login and role.
-2. The LangGraph workflow asks the configured model to select one of the available tools and provide its arguments.
-3. The backend validates those arguments and calls the existing Phase 2 event service. The service still checks rules such as venue capacity and booking conflicts.
-4. The assistant returns a short message and the tool result. For example, a search returns matching events from the database.
+### Security and Validation
 
-The graph is in `backend/app/agent/graph.py`, and the tool definitions are in `backend/app/agent/tools.py`.
+- JWT-based authentication identifies the current user.
+- Administrator-only event management operations enforce role-based authorization.
+- Registration operations use the authenticated user's identity rather than a user ID supplied in the prompt.
+- Event timestamps must be timezone-aware, and start time must precede end time.
+- Venue conflicts and capacity constraints are validated by backend services.
+- Cancellation requires an explicit confirmation command.
 
-### Run the backend tests
+### Testing
 
-Set the local JWT secret as described in the [teammate setup manual](docs/TEAMMATE_SETUP_MANUAL.md). Then run these commands from the repository root in WSL:
+The Phase 4 implementation was validated with agent tests and PostgreSQL integration tests. The Phase 4 development run completed with **40 tests passed**.
 
-```bash
-cd backend
-uv sync --locked --extra dev && uv run --locked --extra dev python -m pytest -q
-```
+### Implementation Files
 
-- Without a local test database: **16 passed, 13 skipped**.
-- With isolated PostgreSQL 16: **29 passed**. One integration test creates a published event through the assistant, then searches for it and looks up its details.
+- `backend/app/agent/tools.py`
+- `backend/app/agent/graph.py`
+- `backend/app/agent/model.py`
+- `backend/app/api/agent.py`
+- `backend/app/core/dependencies.py`
+- `backend/app/services/event_service.py`
+- `backend/app/schemas/event.py`
+- `backend/tests/test_agent.py`
+- `backend/tests/test_integration_postgres.py`
 
-The tests simulate the model response. A live demo still needs the team to confirm the provider and model under ADR-009. See the [Phase 3 report](docs/audits/PHASE_3_COMPLETION_REPORT.md) for local configuration, demo steps, and the handoff to Phase 4.
+Phase 4 was merged into the `main` branch through Pull Request #2.
 
-## Stack
-
-The frontend uses Next.js, React, TypeScript and Tailwind CSS. The backend uses FastAPI, Pydantic, PostgreSQL, SQLAlchemy, Alembic and LangGraph. Backend tests use pytest.
-
-## Setup
-
-Windows PowerShell, Git, Node.js 24+, npm 11+, Python 3.12–3.14, and optionally Docker. Follow [docs/setup-guide.md](docs/setup-guide.md). Real `.env` files are ignored.
-
-## Validation
-
-Backend (Windows): `cd backend; .venv\Scripts\Activate.ps1; python -m pytest -v`. Frontend: `cd frontend; npm run typecheck; npm run build`. A successful readiness check additionally requires a configured, reachable development PostgreSQL database. Run both applications to verify the browser status card reports `connected`.
-
-See [docs/architecture.md](docs/architecture.md) and [docs/development-roadmap.md](docs/development-roadmap.md).
-
-Backend implementation details are in [docs/backend/backend-setup.md](docs/backend/backend-setup.md).
+See [Phase 4 Pull Request](https://github.com/kit29-25bad132/Smart_Event_Management/pull/2).

@@ -1,1 +1,3 @@
 python-multipart
+pgvector>=0.4,<1
+pypdf>=5,<7

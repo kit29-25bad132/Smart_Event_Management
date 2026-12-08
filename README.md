@@ -52,3 +52,18 @@ The Phase 4 implementation was validated with agent tests and PostgreSQL integra
 Phase 4 was merged into the `main` branch through Pull Request #2.
 
 See [Phase 4 Pull Request](https://github.com/kit29-25bad132/Smart_Event_Management/pull/2).
+
+## Phase 5 — Knowledge RAG
+
+The backend now includes admin-only ingestion for approved UTF-8 Markdown, TXT,
+HTML, and PDF policy/FAQ documents; versioned storage and chunk embeddings in
+PostgreSQL pgvector; and an authenticated question endpoint that returns
+evidence citations or an insufficient-evidence response. No policy documents
+are seeded: the team must provide approved content before retrieval can answer
+project-specific policy questions.
+
+Configure `RAG_OPENAI_API_KEY` for `text-embedding-3-small` embeddings and the
+existing agent model settings for answer generation. Apply the new Alembic
+migration before using the RAG endpoints. See
+[`docs/rag/rag-specification.md`](docs/rag/rag-specification.md) and
+[`docs/api/ai-api.md`](docs/api/ai-api.md) for details.

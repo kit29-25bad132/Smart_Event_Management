@@ -410,3 +410,69 @@ def test_agent_creates_searches_and_retrieves_published_event(client, db_session
     details = client.post("/api/agent/chat", headers=headers, json={"message": f"Show {event['id']}"})
     assert details.status_code == 200
     assert details.json()["tool_results"] == [event]
+
+
+def test_knowledge_ingestion_versions_and_soft_deletion(db_session):
+    from app.rag.service import (
+        answer_question,
+        deactivate_document,
+        ingest_document,
+    )
+
+    admin = _admin(db_session)
+
+    class FixedEmbedder:
+        def embed_documents(self, texts):
+            return [[1.0] + [0.0] * 1535 for _ in texts]
+
+        def embed_query(self, text):
+            return [1.0] + [0.0] * 1535
+
+    source = f"test-policy-{uuid4().hex}"
+    first = ingest_document(
+        db_session,
+        admin,
+        source=source,
+        title="Test Policy",
+        mime_type="text/plain",
+        content="Version one policy.",
+        embedder=FixedEmbedder(),
+    )
+    second = ingest_document(
+        db_session,
+        admin,
+        source=source,
+        title="Test Policy",
+        mime_type="text/plain",
+        content="Version two policy.",
+        embedder=FixedEmbedder(),
+    )
+    assert first.version == 1
+    assert second.version == 2
+    assert first.is_active is False
+    assert second.is_active is True
+
+    class FixedGenerator:
+        def generate(self, question, evidence):
+            assert evidence[0]["text"] == "Version two policy."
+            return "Version two policy [S1]."
+
+    answer = answer_question(
+        db_session,
+        "What is the policy?",
+        embedder=FixedEmbedder(),
+        generator=FixedGenerator(),
+        minimum_similarity=0.5,
+    )
+    assert answer["insufficient_evidence"] is False
+    assert answer["citations"][0]["version"] == 2
+
+    deactivate_document(db_session, second.id)
+    removed = answer_question(
+        db_session,
+        "What is the policy?",
+        embedder=FixedEmbedder(),
+        generator=FixedGenerator(),
+        minimum_similarity=0.5,
+    )
+    assert removed["insufficient_evidence"] is True

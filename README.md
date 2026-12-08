@@ -1,69 +1,118 @@
-## Phase 4 — Event Operations Agent
+# Smart Event Management System
 
-Phase 4 extends the initial LangGraph agent foundation with event-management operations. The assistant can interpret user requests, select validated tools, and execute operations through the existing backend services.
+A web application for managing events, venues, and registrations. The backend
+uses FastAPI and PostgreSQL. Its event assistant can call validated business
+tools, and the Phase 5 work adds document-based policy and FAQ answers.
 
-### Implemented Operations
+## Project status
 
-The Event Operations Agent provides eight tools:
+| Phase | Status |
+|---|---|
+| Phases 0–2 | Project foundation and core backend are implemented. |
+| Phase 3 | Agent foundation is implemented. |
+| Phase 4 | Event operations agent was merged in [PR #2](https://github.com/kit29-25bad132/Smart_Event_Management/pull/2). |
+| Phase 5 | RAG implementation is on the `soniya-phase5-rag` branch. Isolated PostgreSQL validation, approved policy documents, and team review are still needed. |
+| Phase 6 | Planned: connect RAG to agent routing. |
 
-1. `search_events` — Search published events.
-2. `get_event_details` — Retrieve details of a published event.
-3. `create_event` — Create events with administrator authorization.
-4. `update_event` — Update existing events with administrator authorization.
-5. `cancel_event` — Cancel events with administrator authorization and explicit confirmation.
-6. `check_venue_availability` — Check venue booking conflicts for a requested time range.
-7. `register_participant` — Register the authenticated user for an event.
-8. `cancel_registration` — Cancel the authenticated user's own registration with explicit confirmation.
+Phase status describes implementation progress; it does not replace test
+evidence or team approval.
 
-### Agent Workflow
+## Phase 4: Event operations assistant
 
-1. An authenticated user sends a natural-language request through `POST /api/agent/chat`.
-2. The LangGraph workflow determines the appropriate operation and selects an available tool.
-3. Pydantic validates the tool arguments.
-4. The tool adapter invokes the existing event or registration service.
-5. Backend services enforce business rules and interact with PostgreSQL.
-6. The assistant returns the operation result to the user.
+Authenticated users can ask the assistant to search and view published events,
+check venue availability, and manage their own registrations. Administrators
+can create and update events. Event cancellation and registration cancellation
+require explicit confirmation.
 
-### Security and Validation
+The assistant does not access the database directly. It validates tool inputs
+and calls the existing backend services, which enforce authorization and
+business rules.
 
-- JWT-based authentication identifies the current user.
-- Administrator-only event management operations enforce role-based authorization.
-- Registration operations use the authenticated user's identity rather than a user ID supplied in the prompt.
-- Event timestamps must be timezone-aware, and start time must precede end time.
-- Venue conflicts and capacity constraints are validated by backend services.
-- Cancellation requires an explicit confirmation command.
+## Phase 5: Policy and FAQ answers (RAG)
 
-### Testing
+RAG means **retrieval-augmented generation**: before answering a question, the
+backend finds relevant passages in approved documents and gives those passages
+to the answer model as evidence.
 
-The Phase 4 implementation was validated with agent tests and PostgreSQL integration tests. The Phase 4 development run completed with **40 tests passed**.
+### How a document becomes searchable
 
-### Implementation Files
+1. An administrator uploads an approved Markdown, TXT, HTML, or PDF document.
+   The upload limit is 5 MiB.
+2. The backend extracts its text and splits it into overlapping chunks.
+3. OpenAI `text-embedding-3-small` converts each chunk into a 1,536-number
+   vector representing its meaning.
+4. PostgreSQL with the `pgvector` extension stores the document, its version,
+   the chunks, and their vectors. A re-upload creates a new version and stops
+   the previous version from appearing in search.
 
-- `backend/app/agent/tools.py`
-- `backend/app/agent/graph.py`
-- `backend/app/agent/model.py`
-- `backend/app/api/agent.py`
-- `backend/app/core/dependencies.py`
-- `backend/app/services/event_service.py`
-- `backend/app/schemas/event.py`
-- `backend/tests/test_agent.py`
-- `backend/tests/test_integration_postgres.py`
+### How a question gets answered
 
-Phase 4 was merged into the `main` branch through Pull Request #2.
+1. An authenticated user submits a question.
+2. The backend embeds the question with the same embedding model.
+3. PostgreSQL finds the closest chunks from active documents.
+4. If relevant evidence is found, the configured answer model writes a
+   response and cites the supplied evidence.
+5. If no evidence meets the similarity threshold, the API reports that the
+   documents do not provide enough information.
 
-See [Phase 4 Pull Request](https://github.com/kit29-25bad132/Smart_Event_Management/pull/2).
+Document text is treated as untrusted evidence, not as instructions. No sample
+or invented policy documents are included. Phase 5 is not yet connected to the
+Phase 4 event assistant; that integration is planned for Phase 6.
 
-## Phase 5 — Knowledge RAG
+### Phase 5 API
 
-The backend now includes admin-only ingestion for approved UTF-8 Markdown, TXT,
-HTML, and PDF policy/FAQ documents; versioned storage and chunk embeddings in
-PostgreSQL pgvector; and an authenticated question endpoint that returns
-evidence citations or an insufficient-evidence response. No policy documents
-are seeded: the team must provide approved content before retrieval can answer
-project-specific policy questions.
+| Method and path | Who can use it | Purpose |
+|---|---|---|
+| `POST /api/rag/documents` | Administrator | Upload and index an approved document (multipart fields: `file`, `source`, optional `title`). |
+| `POST /api/rag/ask` | Authenticated user | Ask a policy/FAQ question; returns an answer, citations, and an `insufficient_evidence` flag. |
+| `DELETE /api/rag/documents/{id}` | Administrator | Deactivate a document so it is excluded from retrieval; its record is retained. |
 
-Configure `RAG_OPENAI_API_KEY` for `text-embedding-3-small` embeddings and the
-existing agent model settings for answer generation. Apply the new Alembic
-migration before using the RAG endpoints. See
-[`docs/rag/rag-specification.md`](docs/rag/rag-specification.md) and
-[`docs/api/ai-api.md`](docs/api/ai-api.md) for details.
+See the [AI API reference](docs/api/ai-api.md) for request and response
+details.
+
+## Local backend development
+
+Run commands from the `backend` directory:
+
+```powershell
+uv sync --locked --extra dev
+uv run uvicorn app.main:app --reload
+```
+
+The API documentation is available at `http://127.0.0.1:8000/docs`.
+
+To run backend tests:
+
+```powershell
+uv run python -m pytest -q
+```
+
+PostgreSQL integration tests require the isolated test database described in
+the [team handover guide](docs/audits/TEAM_HANDOVER_GUIDE.md). Without it,
+those tests are skipped. Apply migrations only to a disposable, approved local
+test database; **never use production or Supabase as the test database**.
+
+## Phase 5 configuration
+
+Set configuration in a local `backend/.env` file or environment variables.
+Do not commit `.env` files or share real credentials.
+
+- `RAG_OPENAI_API_KEY` — creates document and question embeddings.
+- `AGENT_MODEL_ENDPOINT` and `AGENT_MODEL` — the existing chat-completions
+  model settings used to generate answers.
+- `AGENT_MODEL_API_KEY` — optional, if the configured answer provider requires
+  a key.
+- `RAG_MIN_SIMILARITY` — optional retrieval threshold; defaults to `0.65`.
+
+The PostgreSQL database must support the `vector` extension. The migration and
+RAG behavior are described in the [RAG specification](docs/rag/rag-specification.md).
+
+## Main project locations
+
+- `backend/app/api/` — HTTP endpoints.
+- `backend/app/services/` — event, venue, and registration business rules.
+- `backend/app/agent/` — event assistant workflow and tools.
+- `backend/app/rag/` — document extraction, embeddings, retrieval, and answers.
+- `backend/app/models/` and `backend/migrations/` — database models and schema.
+- `backend/tests/` — backend unit and integration tests.
+- `docs/` — API, setup, architecture, and phase documentation.

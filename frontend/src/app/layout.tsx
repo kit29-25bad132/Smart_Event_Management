@@ -1,4 +1,15 @@
 import "./globals.css";
-import type { Metadata } from "next";
-export const metadata: Metadata = { title: "Smart Event Management", description: "Agentic AI Smart Event Management System" };
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) { return <html lang="en"><body>{children}</body></html>; }
+import Nav from "@/components/Nav";
+
+export const metadata = { title: "SmartEvent" };
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body>
+        <Nav />
+        <main className="mx-auto max-w-4xl p-4">{children}</main>
+      </body>
+    </html>
+  );
+}

@@ -1,4 +1,16 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-body { background: #f8fafc; color: #0f172a; }
+body { background: #F6F7FC; color: #1B1840; }
+.btn { @apply rounded-lg bg-brand px-4 py-2 font-semibold text-white disabled:opacity-50; }
+.field { @apply w-full rounded-lg border border-ink/20 bg-white px-3 py-2; }
+.pass { @apply flex overflow-hidden rounded-2xl bg-white shadow-sm; }
+.stub { @apply flex w-24 shrink-0 flex-col items-center justify-center border-r-2 border-dashed border-mist bg-ink text-white; }
+.pass { transition: transform .2s, box-shadow .2s; }
+.pass:hover { transform: translateY(-3px); box-shadow: 0 14px 30px rgb(91 61 245 / .18); }
+.hero { background: linear-gradient(120deg,#1B1840,#5B3DF5,#C2418F,#1B1840); background-size: 300% 300%; animation: flow 14s ease infinite; }
+@keyframes flow { 50% { background-position: 100% 50%; } }
+@media (prefers-reduced-motion: reduce) { .hero { animation: none; } .pass { transition: none; } }
+html.dark body { background: #0F0D24; color: #EDEBFF; }
+html.dark .pass, html.dark .card, html.dark .field { background: #1D1A3D; color: #EDEBFF; }
+.card { @apply rounded-2xl bg-white p-4 shadow-sm; }

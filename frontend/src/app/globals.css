@@ -14,3 +14,4 @@ body { background: #F6F7FC; color: #1B1840; }
 html.dark body { background: #0F0D24; color: #EDEBFF; }
 html.dark .pass, html.dark .card, html.dark .field { background: #1D1A3D; color: #EDEBFF; }
 .card { @apply rounded-2xl bg-white p-4 shadow-sm; }
+body { font-family: Figtree, system-ui, sans-serif; }

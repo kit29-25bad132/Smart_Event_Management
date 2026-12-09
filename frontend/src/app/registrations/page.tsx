@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import EventPass from "@/components/EventPass";
+import { logActivity } from "@/lib/local";
 import { myRegistrations, cancelRegistration } from "@/services/api";
 import type { Registration } from "@/lib/mocks";
 
@@ -14,6 +15,16 @@ function addToCalendar(title: string, start: string) {
   a.click();
 }
 
+function clashes(list: Registration[]) {
+  const span = (e: Registration["event"]) => [+new Date(e.starts_at), e.ends_at ? +new Date(e.ends_at) : +new Date(e.starts_at) + 7200000];
+  const out: string[] = [];
+  list.forEach((a, i) => list.slice(i + 1).forEach((b) => {
+    const [s1, e1] = span(a.event), [s2, e2] = span(b.event);
+    if (s1 < e2 && s2 < e1) out.push(`${a.event.title} and ${b.event.title} overlap.`);
+  }));
+  return out;
+}
+
 export default function Tickets() {
   const [list, setList] = useState<Registration[]>();
   const [confirmId, setConfirmId] = useState<string>();
@@ -23,12 +34,13 @@ export default function Tickets() {
 
   async function cancel(id: string) {
     if (confirmId !== id) return setConfirmId(id);
-    try { await cancelRegistration(id); await load(); } catch (e) { setError((e as Error).message); }
+    try { const title = list?.find((r) => r.event.id === id)?.event.title ?? "an event"; await cancelRegistration(id); logActivity(`Cancelled registration for ${title}`); setConfirmId(undefined); await load(); } catch (e) { setError((e as Error).message); }
   }
   return (
     <div className="space-y-4">
       <h1 className="text-3xl font-bold">My tickets</h1>
       <p className="text-coral" role="alert">{error}</p>
+      {clashes(list ?? []).map((c) => <p key={c} className="rounded-lg bg-marigold/30 p-2">⚠ Time clash: {c}</p>)}
       {list?.length === 0 && <p>No tickets yet. Pick an event to get one.</p>}
       {list?.map((r) => (
         <EventPass key={r.id} event={r.event}>

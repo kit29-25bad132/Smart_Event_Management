@@ -1,9 +1,10 @@
 import "./globals.css";
 import Nav from "@/components/Nav";
+import Footer from "@/components/Footer";
 import ChatWidget from "@/components/ChatWidget";
 import { LangProvider } from "@/lib/i18n";
 
-export const metadata = { title: "SmartEvent" };
+export const metadata = { title: "SmartEvent", description: "Discover and manage events with an AI assistant." };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -14,7 +15,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <LangProvider>
           <Nav />
-          <main className="mx-auto max-w-4xl p-4">{children}</main>
+          <main className="mx-auto min-h-[70vh] max-w-5xl p-4">{children}</main>
+          <Footer />
           <ChatWidget />
         </LangProvider>
       </body>

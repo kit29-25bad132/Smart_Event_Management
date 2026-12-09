@@ -3,7 +3,7 @@ import { events, regs, ChatReply, EventItem, Registration } from "@/lib/mocks";
 const MOCK = process.env.NEXT_PUBLIC_USE_MOCKS !== "false";
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
 
-const token = () => (typeof window === "undefined" ? null : localStorage.getItem("token"));
+const token = () => (typeof window === "undefined" ? null : localStorage.getItem("token") ?? sessionStorage.getItem("token"));
 
 async function http<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   const res = await fetch(BASE + path, {
@@ -11,6 +11,10 @@ async function http<T>(path: string, method = "GET", body?: unknown): Promise<T>
     headers: { "Content-Type": "application/json", ...(token() ? { Authorization: `Bearer ${token()}` } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
+  if (res.status === 401 && token() && !path.startsWith("/api/auth/")) {
+    localStorage.removeItem("token"); sessionStorage.removeItem("token");
+    window.location.href = "/login?expired=1";
+  }
   if (!res.ok) {
     const err = await res.json().catch(() => null);
     throw new Error(err?.error?.message ?? `Request failed (${res.status})`);
@@ -43,13 +47,18 @@ export async function cancelRegistration(eventId: string): Promise<void> {
   const i = regs.findIndex((r) => r.event.id === eventId);
   if (i >= 0) { regs[i].event.registered!--; regs.splice(i, 1); }
 }
-async function auth(path: string, email: string, password: string) {
+async function auth(path: string, email: string, password: string, remember = true) {
   if (MOCK) return;
   const r = await http<{ access_token: string }>(path, "POST", { email, password });
-  localStorage.setItem("token", r.access_token);
+  localStorage.removeItem("token"); sessionStorage.removeItem("token");
+  (remember ? localStorage : sessionStorage).setItem("token", r.access_token);
 }
-export const login = (email: string, password: string) => auth("/api/auth/login", email, password);
-export const signUp = (email: string, password: string) => auth("/api/auth/register", email, password);
+export const login = (email: string, password: string, remember = true) => auth("/api/auth/login", email, password, remember);
+export const signUp = async (email: string, password: string) => {
+  if (MOCK) return;
+  await http("/api/auth/register", "POST", { email, password });
+  await auth("/api/auth/login", email, password);
+};
 
 async function runChat(message: string): Promise<ChatReply> {
   if (!MOCK) {
@@ -98,3 +107,7 @@ export async function cancelEvent(id: string): Promise<void> {
   const i = events.findIndex((e) => e.id === id);
   if (i >= 0) events.splice(i, 1);
 }
+
+export const updateProfile = async (d: { email?: string; password?: string }): Promise<void> => MOCK ? undefined : http("/api/users/me", "PATCH", d);
+
+export const getMe = async (): Promise<{ email: string; role: string }> => MOCK ? { email: "demo@smartevent.com", role: "ADMIN" } : http("/api/users/me");

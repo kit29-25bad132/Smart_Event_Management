@@ -2,11 +2,12 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { getRole } from "@/services/api";
+import { getRole, myRegistrations } from "@/services/api";
+import { syncNotes, unreadCount } from "@/lib/notify";
 import { LANGS, Lang, useT } from "@/lib/i18n";
 
 const links = [["/events", "Events"], ["/dashboard", "Dashboard"], ["/ai-assistant", "Assistant"], ["/venues", "Venues"], ["/about", "About us"]];
-const adminLinks = [["/admin/events", "Manage events"], ["/admin/users", "Users"], ["/admin/agent-activity", "Activity"]];
+const adminLinks = [["/admin/events", "Manage events"], ["/admin/users", "Users"], ["/admin/scan", "Scan tickets"], ["/admin/agent-activity", "Activity"]];
 const guarded = ["/dashboard", "/registrations", "/profile", "/ai-assistant", "/admin"];
 const IDLE_MS = 15 * 60 * 1000;
 const getToken = () => localStorage.getItem("token") ?? sessionStorage.getItem("token");
@@ -20,6 +21,19 @@ export default function Nav() {
   const [menu, setMenu] = useState(false);
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [unread, setUnread] = useState(0);
+
+  useEffect(() => {
+    const upd = () => setUnread(unreadCount());
+    upd();
+    window.addEventListener("notes-changed", upd);
+    const mock = process.env.NEXT_PUBLIC_USE_MOCKS !== "false";
+    if ((mock || getToken()) && Date.now() - Number(sessionStorage.getItem("last-sync") ?? 0) > 300000) {
+      sessionStorage.setItem("last-sync", String(Date.now()));
+      myRegistrations().then((r) => syncNotes(r.map((x) => x.event))).catch(() => {});
+    }
+    return () => window.removeEventListener("notes-changed", upd);
+  }, [path]);
 
   const logout = () => {
     localStorage.removeItem("token"); sessionStorage.removeItem("token");
@@ -66,6 +80,7 @@ export default function Nav() {
         <select aria-label="Language" value={lang} onChange={(e) => setLang(e.target.value as Lang)} className="rounded bg-white/15 px-1 py-1">
           {Object.entries(LANGS).map(([k, v]) => <option key={k} value={k} className="text-ink">{v}</option>)}
         </select>
+        <Link href="/notifications" aria-label="Notifications" className="relative">🔔{unread > 0 && <span className="absolute -right-2 -top-2 rounded-full bg-coral px-1 text-xs">{unread}</span>}</Link>
         <button onClick={theme} aria-label="Switch light or dark mode">◐</button>
         {signedIn ? (
           <div className="relative">

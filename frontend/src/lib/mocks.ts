@@ -1,6 +1,6 @@
-export type EventItem = { id: string; title: string; venue?: string; venue_id?: string; starts_at: string; ends_at?: string; capacity: number; registered?: number; description: string };
+export type EventItem = { id: string; title: string; venue?: string; venue_id?: string; starts_at: string; ends_at?: string; capacity: number; registered?: number; description: string; status?: string };
 export type Registration = { id: string; event: EventItem };
-export type ChatReply = { reply: string; steps: { tool: string; status: string }[] };
+export type ChatReply = { reply: string; steps: { tool: string; status: string }[]; intent?: string };
 
 export const events: EventItem[] = [
   { id: "1", title: "AI agents workshop", venue: "Hall A", starts_at: "2026-12-12T10:00:00", ends_at: "2026-12-12T13:00:00", capacity: 60, registered: 41, description: "Build a tool-calling agent from scratch with guided, hands-on exercises." },

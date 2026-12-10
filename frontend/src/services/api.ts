@@ -62,16 +62,33 @@ export const signUp = async (email: string, password: string) => {
 
 async function runChat(message: string): Promise<ChatReply> {
   if (!MOCK) {
-    const r = await http<{ final_response: string }>("/api/agent/chat", "POST", { message });
-    return { reply: r.final_response, steps: [] };
+    const r = await http<{ intent: string | null; tool_results: Record<string, unknown>[]; final_response: string }>("/api/agent/chat", "POST", { message });
+    const steps = (r.tool_results ?? []).map((t) => ({ tool: String(t.tool ?? t.name ?? t.tool_name ?? "tool"), status: t.error || t.ok === false ? "failed" : "done" }));
+    return { reply: r.final_response, steps, intent: r.intent ?? undefined };
   }
-  if (!/register/i.test(message)) return { reply: "Sample mode: try “Register me for the AI workshop”.", steps: [] };
-  try {
-    mockRegister("1");
-    return { reply: "You’re registered for the AI agents workshop.", steps: [{ tool: "search_events", status: "done" }, { tool: "register_participant", status: "done" }] };
-  } catch (e) {
-    return { reply: (e as Error).message, steps: [{ tool: "register_participant", status: "failed" }] };
+  // Sample mode: simple local replies so the screens can be tested without the backend.
+  const m = message.toLowerCase();
+  const left = (e: EventItem) => (e.registered ?? 0) >= e.capacity ? "fully booked" : `${e.capacity - (e.registered ?? 0)} seats left`;
+  const line = (e: EventItem) => `- **${e.title}**, ${new Date(e.starts_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}, ${e.venue ?? "venue to be announced"}, ${left(e)}`;
+  const named = events.find((e) => e.title.toLowerCase().split(" ").some((w) => w.length > 3 && m.includes(w)));
+  if (/register|book|sign me up/.test(m)) {
+    const target = named ?? events[0];
+    try {
+      mockRegister(target.id);
+      return { reply: `You are registered for **${target.title}**. Your ticket is in My tickets.`, steps: [{ tool: "search_events", status: "done" }, { tool: "register_participant", status: "done" }], intent: "register" };
+    } catch (e) {
+      return { reply: (e as Error).message, steps: [{ tool: "register_participant", status: "failed" }], intent: "register" };
+    }
   }
+  if (/where|venue|location|when|time|schedule/.test(m) && named)
+    return { reply: `**${named.title}** is at ${named.venue ?? "a venue to be announced"} on ${new Date(named.starts_at).toLocaleString("en-IN", { dateStyle: "full", timeStyle: "short" })}.`, steps: [{ tool: "get_event_details", status: "done" }], intent: "details" };
+  if (/policy|refund|cancel|rule/.test(m))
+    return { reply: "Sample mode: policy answers come from the connected assistant. To cancel a registration, open My tickets.", steps: [], intent: "policy" };
+  const words = m.split(/\W+/).filter((w) => w.length > 3 && !["find", "show", "what", "which", "events", "event", "have", "this", "that", "with", "seats", "left", "there", "happening", "weekend", "month"].includes(w));
+  let found = events.filter((e) => words.some((w) => `${e.title} ${e.description}`.toLowerCase().includes(w)));
+  if (!found.length) found = events;
+  if (/seat|open|available/.test(m)) found = found.filter((e) => (e.registered ?? 0) < e.capacity);
+  return { reply: `I found ${found.length} event${found.length === 1 ? "" : "s"}:\n${found.slice(0, 5).map(line).join("\n")}\nSay "register me for" and an event name to book a seat.`, steps: [{ tool: "search_events", status: "done" }], intent: "search" };
 }
 
 export type Run = { request: string; reply: string; ms: number; ok: boolean };
@@ -111,3 +128,20 @@ export async function cancelEvent(id: string): Promise<void> {
 export const updateProfile = async (d: { email?: string; password?: string }): Promise<void> => MOCK ? undefined : http("/api/users/me", "PATCH", d);
 
 export const getMe = async (): Promise<{ email: string; role: string }> => MOCK ? { email: "demo@smartevent.com", role: "ADMIN" } : http("/api/users/me");
+
+export type Verdict = { ok: boolean; reason: string; event?: EventItem; participant?: string };
+export async function verifyTicket(regId: string, eventId: string): Promise<Verdict> {
+  if (MOCK) {
+    const r = regs.find((x) => x.id === regId && x.event.id === eventId);
+    return r ? { ok: true, reason: "Valid ticket", event: r.event, participant: "demo@smartevent.com" } : { ok: false, reason: "No matching registration found." };
+  }
+  const [list, users, event] = await Promise.all([
+    http<{ id: string; user_id: string; status: string }[]>(`/api/events/${eventId}/registrations`),
+    http<{ id: string; email: string }[]>("/api/users").catch(() => [] as { id: string; email: string }[]),
+    getEvent(eventId).catch(() => undefined),
+  ]);
+  const r = list.find((x) => x.id === regId);
+  if (!r) return { ok: false, reason: "No matching registration found.", event };
+  if (r.status.toLowerCase() === "cancelled") return { ok: false, reason: "This registration was cancelled.", event };
+  return { ok: true, reason: "Valid ticket", event, participant: users.find((u) => u.id === r.user_id)?.email };
+}

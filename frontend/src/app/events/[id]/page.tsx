@@ -7,6 +7,7 @@ import { savedIds } from "@/components/EventPass";
 import { categoryOf, styleOf } from "@/lib/categories";
 import { addToCalendar } from "@/lib/calendar";
 import { logActivity } from "@/lib/local";
+import { addNote } from "@/lib/notify";
 import { getEvent, getEvents, register } from "@/services/api";
 import type { EventItem } from "@/lib/mocks";
 
@@ -44,7 +45,7 @@ export default function EventDetails() {
 
   async function join() {
     setBusy(true); setMsg("");
-    try { await register(id); setOk(true); setMsg("You are registered. Your ticket is in My tickets."); logActivity(`Registered for ${event!.title}`); await load(); }
+    try { await register(id); setOk(true); setMsg("You are registered. Your ticket is in My tickets."); logActivity(`Registered for ${event!.title}`); addNote(`reg-${id}-${Date.now()}`, "registered", `You are registered for ${event!.title}.`, "/registrations"); addNote(`tkt-${id}-${Date.now()}`, "ticket", `Your ticket for ${event!.title} is ready.`, "/registrations"); await load(); }
     catch (err) { setOk(false); setMsg((err as Error).message); }
     setBusy(false);
   }

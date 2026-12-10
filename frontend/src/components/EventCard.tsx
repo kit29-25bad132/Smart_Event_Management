@@ -1,4 +1,5 @@
 "use client";
+import { useT } from "@/lib/i18n";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { categoryOf, styleOf } from "@/lib/categories";
@@ -6,6 +7,7 @@ import { savedIds } from "@/components/EventPass";
 import type { EventItem } from "@/lib/mocks";
 
 export default function EventCard({ event, onSave }: { event: EventItem; onSave?: () => void }) {
+  const { t } = useT();
   const cat = categoryOf(event);
   const c = styleOf(cat);
   const d = new Date(event.starts_at);
@@ -23,7 +25,7 @@ export default function EventCard({ event, onSave }: { event: EventItem; onSave?
     <article className="card card-lift flex flex-col overflow-hidden !p-0">
       <div className="relative flex h-32 items-end p-3 text-white" style={{ background: `linear-gradient(135deg, ${c.from}, ${c.to})` }}>
         <span className="absolute right-3 top-1 text-6xl opacity-30" aria-hidden>{c.icon}</span>
-        <span className="badge !bg-white/25 !text-white">{cat}</span>
+        <span className="badge !bg-white/25 !text-white">{t(cat)}</span>
         <button onClick={toggle} aria-label="Save event" aria-pressed={saved} className="absolute left-3 top-2 text-2xl">{saved ? "♥" : "♡"}</button>
       </div>
       <div className="flex flex-1 flex-col gap-2 p-4">
@@ -36,10 +38,10 @@ export default function EventCard({ event, onSave }: { event: EventItem; onSave?
           {taken === undefined ? <p className="text-sm">Capacity {event.capacity}</p> : (
             <>
               <div className="h-2 rounded-full bg-ink/10"><div className="h-2 rounded-full" style={{ width: `${Math.min(100, (taken / event.capacity) * 100)}%`, background: full ? "#E5484D" : c.from }} /></div>
-              <p className={`mt-1 text-sm font-semibold ${full ? "text-coral" : "text-teal-brand"}`}>{full ? "Fully booked" : `${event.capacity - taken} seats left`}</p>
+              <p className={`mt-1 text-sm font-semibold ${full ? "text-coral" : "text-teal-brand"}`}>{full ? t("Fully booked") : `${event.capacity - taken} ${t("seats left")}`}</p>
             </>
           )}
-          <Link href={`/events/${event.id}`} className="btn mt-3 w-full text-center">{full ? "View details" : "View and register"}</Link>
+          <Link href={`/events/${event.id}`} className="btn mt-3 w-full text-center">{full ? t("View details") : t("View and register")}</Link>
         </div>
       </div>
     </article>

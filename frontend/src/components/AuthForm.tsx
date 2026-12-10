@@ -60,7 +60,7 @@ export default function AuthForm({ isNew = false }: { isNew?: boolean }) {
       <aside className="hero hidden flex-col justify-between p-8 text-white md:flex">
         <b className="text-2xl">SmartEvent</b>
         <div>
-          <h2 className="text-3xl font-bold">{isNew ? "Join SmartEvent" : "Welcome back"}</h2>
+          <h2 className="text-3xl font-bold">{t(isNew ? "Join SmartEvent" : "Welcome back")}</h2>
           <p className="mt-2 opacity-80">Discover events, get tickets and let the AI assistant do the booking.</p>
         </div>
         <p className="text-sm opacity-70">Secure sign in with human verification.</p>
@@ -69,12 +69,12 @@ export default function AuthForm({ isNew = false }: { isNew?: boolean }) {
         <h1 className="text-2xl font-bold md:hidden">SmartEvent</h1>
         <h2 className="text-2xl font-bold">{t(isNew ? "Create account" : "Log in")}</h2>
         {formError && <p role="alert" className="rounded-lg bg-coral/10 p-2 text-coral">{formError}</p>}
-        <label className="block">Email<input className="field" name="email" type="email" autoComplete="email" /></label>
+        <label className="block">{t("Email")}<input className="field" name="email" type="email" autoComplete="email" /></label>
         {err("email")}
-        <label className="block">Password
+        <label className="block">{t("Password")}
           <div className="relative">
             <input className="field pr-16" name="password" type={show ? "text" : "password"} value={pw} onChange={(e) => setPw(e.target.value)} autoComplete={isNew ? "new-password" : "current-password"} />
-            <button type="button" onClick={() => setShow(!show)} className="absolute right-3 top-2 text-sm text-brand">{show ? "Hide" : "Show"}</button>
+            <button type="button" onClick={() => setShow(!show)} className="absolute right-3 top-2 text-sm text-brand">{show ? t("Hide") : t("Show")}</button>
           </div>
         </label>
         {err("password")}
@@ -83,16 +83,16 @@ export default function AuthForm({ isNew = false }: { isNew?: boolean }) {
             <div className="flex gap-1" aria-label="Password strength">
               {rules.map((_, i) => <span key={i} className="h-2 flex-1 rounded-full" style={{ background: i < score ? (score < 3 ? "#E5484D" : score < 5 ? "#FFB000" : "#0F9D8A") : "#cfcfe0" }} />)}
             </div>
-            <label className="block">Confirm password<input className="field" name="confirm" type={show ? "text" : "password"} autoComplete="new-password" /></label>
+            <label className="block">{t("Confirm password")}<input className="field" name="confirm" type={show ? "text" : "password"} autoComplete="new-password" /></label>
             {err("confirm")}
             <label className="flex items-start gap-2"><input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} className="mt-1" />I agree to the terms and privacy policy.</label>
             {err("terms")}
           </>
         )}
-        {!isNew && <label className="flex items-center gap-2"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />Remember me</label>}
+        {!isNew && <label className="flex items-center gap-2"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />{t("Remember me")}</label>}
         <TurnstileBox onToken={setToken} />
-        <button className="btn w-full" disabled={busy}>{busy ? "Please wait…" : t(isNew ? "Create account" : "Log in")}</button>
-        <Link href={isNew ? "/login" : "/register"} className="block text-center text-brand">{isNew ? "Already have an account? Log in" : "New here? Create an account"}</Link>
+        <button className="btn w-full" disabled={busy}>{busy ? t("Please wait…") : t(isNew ? "Create account" : "Log in")}</button>
+        <Link href={isNew ? "/login" : "/register"} className="block text-center text-brand">{t(isNew ? "Already have an account? Log in" : "New here? Create an account")}</Link>
       </form>
     </div>
   );

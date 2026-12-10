@@ -1,4 +1,5 @@
 "use client";
+import { useT } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import EventCard from "@/components/EventCard";
@@ -12,6 +13,7 @@ const endOf = (e: EventItem) => (e.ends_at ? +new Date(e.ends_at) : +new Date(e.
 const fmt = (d: string | number) => new Date(d).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
 
 export default function Dashboard() {
+  const { t } = useT();
   const [events, setEvents] = useState<EventItem[]>([]);
   const [mine, setMine] = useState<EventItem[]>([]);
   const [name, setName] = useState("");
@@ -52,28 +54,28 @@ export default function Dashboard() {
     <div className="space-y-8">
       <section className="hero fade-up rounded-3xl p-6 text-white">
         <p className="opacity-80">{greeting}</p>
-        <h1 className="text-3xl font-bold sm:text-4xl">Welcome back, {name || "there"}</h1>
+        <h1 className="text-3xl font-bold sm:text-4xl">{t("Welcome back")}, {name || "there"}</h1>
         {next ? <p className="mt-2">Your next event, <b>{next.title}</b>, starts {daysLeft === 0 ? "today" : `in ${daysLeft} day${daysLeft === 1 ? "" : "s"}`}.</p> : <p className="mt-2">You have no upcoming events. Find one to join.</p>}
       </section>
       {error && <p className="text-coral" role="alert">{error}</p>}
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {stats.map(([n, l, i]) => <div key={l} className="card card-lift"><span className="text-2xl">{i}</span><b className="block text-3xl text-brand">{n}</b>{l}</div>)}
+        {stats.map(([n, l, i]) => <div key={l} className="card card-lift"><span className="text-2xl">{i}</span><b className="block text-3xl text-brand">{n}</b>{t(l)}</div>)}
       </section>
 
       <section className="space-y-3">
-        <h2 className="section-title">Quick actions</h2>
+        <h2 className="section-title">{t("Quick actions")}</h2>
         <div className="flex flex-wrap gap-3">
-          <Link href="/events" className="btn">Browse events</Link>
-          <Link href="/ai-assistant" className="btn">Ask the assistant</Link>
-          <Link href="/registrations" className="btn">My tickets</Link>
-          <Link href="/profile" className="btn">Edit profile</Link>
+          <Link href="/events" className="btn">{t("Browse events")}</Link>
+          <Link href="/ai-assistant" className="btn">{t("Ask the assistant")}</Link>
+          <Link href="/registrations" className="btn">{t("My tickets")}</Link>
+          <Link href="/profile" className="btn">{t("Edit profile")}</Link>
         </div>
       </section>
 
       <section className="grid gap-4 md:grid-cols-2">
         <div className="card space-y-3">
-          <h2 className="section-title">Your events by category</h2>
+          <h2 className="section-title">{t("Your events by category")}</h2>
           {Object.keys(byCat).length === 0 && <p className="opacity-70">Register for an event to see this chart.</p>}
           {Object.entries(byCat).map(([c, n]) => (
             <div key={c}>
@@ -83,14 +85,14 @@ export default function Dashboard() {
           ))}
         </div>
         <div className="card space-y-2">
-          <h2 className="section-title">Recent activity</h2>
+          <h2 className="section-title">{t("Recent activity")}</h2>
           {log.length === 0 && <p className="opacity-70">Your registrations and cancellations on this device will appear here.</p>}
           {log.slice(0, 5).map((a, i) => <p key={i} className="text-sm"><b>{a.text}</b><br /><span className="opacity-60">{fmt(a.at)}</span></p>)}
         </div>
       </section>
 
       <section className="space-y-3">
-        <h2 className="section-title">Recommended for you</h2>
+        <h2 className="section-title">{t("Recommended for you")}</h2>
         {recommended.length === 0 ? <p className="opacity-70">No recommendations right now.</p> : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {recommended.map(({ e, why }) => <div key={e.id}><p className="mb-1 text-sm font-semibold text-brand">✨ {why}</p><EventCard event={e} /></div>)}
@@ -99,13 +101,13 @@ export default function Dashboard() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="section-title">Registration history</h2>
+        <h2 className="section-title">{t("Registration history")}</h2>
         {mine.length === 0 ? <p className="opacity-70">No registrations yet. <Link href="/events" className="text-brand">Find an event</Link></p> : (
           <div className="card divide-y divide-ink/10 !p-0">
             {[...mine].sort((a, b) => +new Date(b.starts_at) - +new Date(a.starts_at)).map((e) => (
               <Link key={e.id} href={`/events/${e.id}`} className="flex items-center justify-between gap-3 p-4">
                 <span><b>{e.title}</b><br /><span className="text-sm opacity-60">{fmt(e.starts_at)}</span></span>
-                <span className={`badge ${endOf(e) > now ? "" : "!bg-teal-brand/15 !text-teal-brand"}`}>{endOf(e) > now ? "Upcoming" : "Completed"}</span>
+                <span className={`badge ${endOf(e) > now ? "" : "!bg-teal-brand/15 !text-teal-brand"}`}>{endOf(e) > now ? t("Upcoming") : t("Completed")}</span>
               </Link>
             ))}
           </div>

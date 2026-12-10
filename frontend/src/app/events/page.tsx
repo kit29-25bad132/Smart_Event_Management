@@ -1,4 +1,5 @@
 "use client";
+import { useT } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import EventCard from "@/components/EventCard";
@@ -12,6 +13,7 @@ const DAY = 86400000;
 const WHEN = ["Upcoming", "Today", "This week", "This month", "Past"];
 
 export default function Events() {
+  const { t } = useT();
   const [list, setList] = useState<EventItem[]>();
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
@@ -62,7 +64,7 @@ export default function Events() {
     <div className="space-y-5">
       {next && (
         <section className="hero fade-up rounded-3xl p-6 text-white">
-          <span className="badge !bg-white/20 !text-white">Featured upcoming event</span>
+          <span className="badge !bg-white/20 !text-white">{t("Featured upcoming event")}</span>
           <h1 className="mt-2 text-3xl font-bold sm:text-4xl">{next.title}</h1>
           <p className="opacity-80">{[next.venue, new Date(next.starts_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })].filter(Boolean).join(" · ")}</p>
           <div className="my-4 flex gap-3">
@@ -70,30 +72,30 @@ export default function Events() {
               <div key={label} className="w-16 rounded-xl bg-white/15 py-2 text-center"><b className="block text-2xl tabular-nums">{Math.floor(Number(v))}</b>{label}</div>
             ))}
           </div>
-          <Link href={`/events/${next.id}`} className="btn !bg-marigold !text-ink">View and register</Link>
+          <Link href={`/events/${next.id}`} className="btn !bg-marigold !text-ink">{t("View and register")}</Link>
         </section>
       )}
 
       <section className="card space-y-3">
-        <input className="field" aria-label="Search events" placeholder="Search events by name or description" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="field" aria-label="Search events" placeholder={t("Search events by name or description")} value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="flex flex-wrap gap-2">
           {["All", ...Object.keys(CATEGORIES).filter((c) => cats.includes(c)), ...(cats.includes("Other") ? ["Other"] : [])].map((c) => (
-            <button key={c} onClick={() => setCat(c)} className={`rounded-full border border-brand px-3 py-1 text-sm ${cat === c ? "bg-brand text-white" : ""}`}>{c}</button>
+            <button key={c} onClick={() => setCat(c)} className={`rounded-full border border-brand px-3 py-1 text-sm ${cat === c ? "bg-brand text-white" : ""}`}>{t(c)}</button>
           ))}
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
-          <label className="text-sm">When<select className="field" value={when} onChange={(e) => setWhen(e.target.value)}>{WHEN.map((w) => <option key={w}>{w}</option>)}</select></label>
-          <label className="text-sm">Location<select className="field" value={place} onChange={(e) => setPlace(e.target.value)}><option>All</option>{places.map((p) => <option key={p}>{p}</option>)}</select></label>
+          <label className="text-sm">{t("When")}<select className="field" value={when} onChange={(e) => setWhen(e.target.value)}>{WHEN.map((w) => <option key={w} value={w}>{t(w)}</option>)}</select></label>
+          <label className="text-sm">{t("Location")}<select className="field" value={place} onChange={(e) => setPlace(e.target.value)}><option value="All">{t("All")}</option>{places.map((p) => <option key={p}>{p}</option>)}</select></label>
           <div className="flex items-end gap-4 text-sm">
-            <label className="flex items-center gap-1"><input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} />Seats open</label>
-            <label className="flex items-center gap-1"><input type="checkbox" checked={onlySaved} onChange={(e) => setOnlySaved(e.target.checked)} />Saved</label>
+            <label className="flex items-center gap-1"><input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} />{t("Seats open")}</label>
+            <label className="flex items-center gap-1"><input type="checkbox" checked={onlySaved} onChange={(e) => setOnlySaved(e.target.checked)} />{t("Saved")}</label>
           </div>
         </div>
         <div className="flex items-center justify-between text-sm">
           <span>{shown.length} event{shown.length === 1 ? "" : "s"} found</span>
           <span className="flex gap-3">
-            <button className="font-semibold text-brand" onClick={() => setCalendar(!calendar)}>{calendar ? "Show cards" : "Show calendar"}</button>
-            <button className="font-semibold text-coral" onClick={reset}>Clear filters</button>
+            <button className="font-semibold text-brand" onClick={() => setCalendar(!calendar)}>{calendar ? t("Show cards") : t("Show calendar")}</button>
+            <button className="font-semibold text-coral" onClick={reset}>{t("Clear filters")}</button>
           </span>
         </div>
       </section>
@@ -101,7 +103,7 @@ export default function Events() {
       {calendar ? <MonthView events={shown} /> : shown.length ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{shown.map((e) => <EventCard key={e.id} event={e} onSave={() => refresh((n) => n + 1)} />)}</div>
       ) : (
-        <div className="card text-center"><p className="text-4xl">🔍</p><p className="mt-2 font-semibold">No events match your filters.</p><button className="btn mt-3" onClick={reset}>Clear filters</button></div>
+        <div className="card text-center"><p className="text-4xl">🔍</p><p className="mt-2 font-semibold">No events match your filters.</p><button className="btn mt-3" onClick={reset}>{t("Clear filters")}</button></div>
       )}
     </div>
   );

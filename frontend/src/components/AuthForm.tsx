@@ -23,7 +23,7 @@ export default function AuthForm({ isNew = false }: { isNew?: boolean }) {
   const [lockUntil, setLockUntil] = useState(0);
   const score = rules.filter(([r]) => r.test(pw)).length;
 
-  useEffect(() => { if (window.location.search.includes("expired=1")) setFormError("Your session expired. Please log in again."); }, []);
+  useEffect(() => { if (localStorage.getItem("token") ?? sessionStorage.getItem("token")) { router.replace("/dashboard"); return; } if (window.location.search.includes("expired=1")) setFormError("Your session expired. Please log in again."); }, []);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -45,7 +45,7 @@ export default function AuthForm({ isNew = false }: { isNew?: boolean }) {
       if (!v.ok) throw new Error("Human verification failed. Please try again.");
       if (isNew) await signUp(f.email, pw); else await login(f.email, pw, remember);
       setFails(0);
-      router.push("/events");
+      router.replace("/dashboard");
     } catch (err) {
       if (fails + 1 >= 3) { setLockUntil(Date.now() + 30000); setFails(0); } else setFails(fails + 1);
       setFormError((err as Error).message);

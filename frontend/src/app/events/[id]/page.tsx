@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import EventCard from "@/components/EventCard";
+import Reviews from "@/components/Reviews";
 import { savedIds } from "@/components/EventPass";
 import { categoryOf, styleOf } from "@/lib/categories";
 import { addToCalendar } from "@/lib/calendar";
@@ -97,6 +98,8 @@ export default function EventDetails() {
           </div>
         </aside>
       </div>
+
+      <Reviews event={event} />
 
       {others.length > 0 && (
         <section className="space-y-3">

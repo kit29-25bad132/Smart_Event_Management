@@ -145,3 +145,28 @@ export async function verifyTicket(regId: string, eventId: string): Promise<Verd
   if (r.status.toLowerCase() === "cancelled") return { ok: false, reason: "This registration was cancelled.", event };
   return { ok: true, reason: "Valid ticket", event, participant: users.find((u) => u.id === r.user_id)?.email };
 }
+
+export type AdminReg = { id: string; user_id: string; status: string; registered_at: string; email?: string };
+export async function getRegistrations(eventId: string): Promise<AdminReg[]> {
+  if (MOCK) {
+    const e = events.find((x) => x.id === eventId);
+    return Array.from({ length: e?.registered ?? 0 }, (_, i) => ({ id: `mock-${eventId}-${i}`, user_id: `u${i}`, status: "REGISTERED", registered_at: new Date(Date.now() - i * 5 * 3600000).toISOString(), email: `participant${i + 1}@example.com` }));
+  }
+  const [list, users] = await Promise.all([http<AdminReg[]>(`/api/events/${eventId}/registrations`), getUsers().catch(() => [] as { id: string; email: string }[])]);
+  return list.map((r) => ({ ...r, email: users.find((u) => u.id === r.user_id)?.email }));
+}
+export async function updateEvent(id: string, data: Partial<NewEvent> & { description?: string }): Promise<void> {
+  if (MOCK) {
+    const e = events.find((x) => x.id === id);
+    if (e) Object.assign(e, data, { venue: venues.find((v) => v.id === data.venue_id)?.name ?? e.venue });
+    return;
+  }
+  return http(`/api/events/${id}`, "PATCH", data);
+}
+export async function saveVenue(data: { name: string; location: string; capacity: number }, id?: string): Promise<void> {
+  if (MOCK) {
+    if (id) Object.assign(venues.find((v) => v.id === id)!, data); else venues.push({ id: `v${Date.now()}`, ...data });
+    return;
+  }
+  return id ? http(`/api/venues/${id}`, "PATCH", data) : http("/api/venues", "POST", data);
+}

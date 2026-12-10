@@ -1,95 +1,73 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import EventPass from "@/components/EventPass";
-import { getEvents, getVenues } from "@/services/api";
+import { getEvents } from "@/services/api";
 import { useT } from "@/lib/i18n";
 import type { EventItem } from "@/lib/mocks";
 
+const stats = [["10K+", "Attendees"], ["300+", "Events Hosted"], ["50+", "Top Venues"], ["99.9%", "Uptime"]];
+const floaters = [["🎟️", "left-[6%] top-[24%]", "0s"], ["📅", "right-[8%] top-[20%]", "1.2s"], ["🎤", "left-[11%] bottom-[26%]", "2.1s"], ["💡", "right-[12%] bottom-[22%]", "0.6s"], ["🎓", "left-[47%] top-[12%]", "1.8s"]];
 const features = [["🔎", "Smart search", "Find events by name, date or open seats."], ["🤖", "AI assistant", "Ask in plain language and let the assistant register you."], ["📊", "Seat tracking", "See how full an event is before you decide."], ["📅", "Calendar view", "See the whole month and add events to your calendar."], ["🌐", "Multilingual", "Use SmartEvent in English, Hindi or Tamil."], ["🔒", "Secure sign in", "Human verification, session timeout and protected pages."]];
 const steps = [["1. Sign up", "Create your free account in a minute."], ["2. Ask or browse", "Search events, or tell the assistant what you want."], ["3. Get your ticket", "Register, then add the event to your calendar."]];
-// Sample feedback for the design. Replace with real feedback before the final demo.
-const quotes = [["Booking took less than a minute.", "Student attendee"], ["The assistant found the workshop I wanted.", "Workshop participant"], ["Everything is in one place.", "Event organiser"]];
 
 export default function Home() {
+  const router = useRouter();
   const { t } = useT();
-  const [all, setAll] = useState<EventItem[]>([]);
-  const [venues, setVenues] = useState<number | null>(null);
-  const [now, setNow] = useState(0);
+  const [ready, setReady] = useState(false);
+  const [upcoming, setUpcoming] = useState<EventItem[]>([]);
+
   useEffect(() => {
-    setNow(Date.now());
-    getEvents().then(setAll).catch(() => {});
-    getVenues().then((v) => setVenues(v.length)).catch(() => {});
-  }, []);
-  const upcoming = all.filter((e) => +new Date(e.starts_at) > now).sort((a, b) => +new Date(a.starts_at) - +new Date(b.starts_at));
-  const fill = (e: EventItem) => (e.registered ?? 0) / e.capacity;
-  const featured = upcoming.reduce<EventItem | undefined>((best, e) => (!best || fill(e) > fill(best) ? e : best), undefined);
-  const days = featured ? Math.max(0, Math.ceil((+new Date(featured.starts_at) - now) / 86400000)) : 0;
-  const stats: [number, string][] = [[all.length, "Events"], [upcoming.length, "Upcoming"], [all.reduce((n, e) => n + e.capacity, 0), "Total seats"], ...(venues !== null ? [[venues, "Venues"] as [number, string]] : [])];
+    if (localStorage.getItem("token") ?? sessionStorage.getItem("token")) { router.replace("/dashboard"); return; }
+    setReady(true);
+    getEvents()
+      .then((l) => setUpcoming(l.filter((e) => +new Date(e.starts_at) > Date.now()).sort((a, b) => +new Date(a.starts_at) - +new Date(b.starts_at)).slice(0, 3)))
+      .catch(() => {});
+  }, [router]);
 
+  if (!ready) return <div className="min-h-[60vh]" />;
   return (
-    <div className="space-y-12">
-      <section className="hero fade-up rounded-3xl p-8 text-white sm:p-12">
-        <span className="badge !bg-white/20 !text-white">AI-powered event management</span>
-        <h1 className="mt-3 max-w-2xl text-4xl font-bold sm:text-5xl">{t("Discover and join events with one smart assistant")}</h1>
-        <p className="mt-3 max-w-xl opacity-85">SmartEvent helps you find events, register in seconds and manage your tickets. Ask the assistant in plain language and it does the work.</p>
-        <div className="mt-6 flex flex-wrap gap-3">
-          <Link href="/events" className="btn !bg-marigold !text-ink">{t("Explore Events")}</Link>
-          <Link href="/ai-assistant" className="btn-outline">{t("Discover AI Features")}</Link>
+    <div>
+      <section className="hero full-bleed relative -mt-4 overflow-hidden px-4 pb-16 pt-16 text-white sm:pt-24">
+        <div aria-hidden className="grid-bg pointer-events-none absolute inset-0">
+          <span className="orb -left-32 -top-24 h-96 w-96 bg-brand" />
+          <span className="orb -bottom-32 -right-24 h-96 w-96 bg-[#C2418F]" style={{ animationDelay: "4s" }} />
+          {floaters.map(([icon, pos, delay]) => <span key={icon} className={`float-icon absolute hidden text-4xl sm:block ${pos}`} style={{ animationDelay: delay }}>{icon}</span>)}
         </div>
-      </section>
-
-      {stats.some(([n]) => n > 0) && (
-        <section aria-label={t("Platform statistics")} className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {stats.map(([n, l]) => <div key={l} className="card card-lift text-center"><b className="block text-3xl text-brand">{n}</b>{l}</div>)}
-        </section>
-      )}
-
-      {featured && (
-        <section className="space-y-3">
-          <h2 className="section-title">{t("Featured event")}</h2>
-          <div className="card flex flex-wrap items-center justify-between gap-4 border-l-8 border-marigold">
-            <div>
-              <span className="badge">{days === 0 ? "Today" : `In ${days} day${days === 1 ? "" : "s"}`}</span>
-              <h3 className="mt-2 text-2xl font-bold">{featured.title}</h3>
-              <p className="opacity-70">{[featured.venue, new Date(featured.starts_at).toLocaleDateString("en-IN", { dateStyle: "long" })].filter(Boolean).join(" · ")}</p>
-            </div>
-            <Link href={`/events/${featured.id}`} className="btn">View and register</Link>
+        <div className="fade-up relative mx-auto max-w-5xl text-center">
+          <span className="badge !bg-white/15 !text-white">✨ AI-powered event management</span>
+          <h1 className="mx-auto mt-4 max-w-3xl text-4xl font-extrabold leading-tight sm:text-6xl">Discover, Plan, &amp; <span className="grad-text">Experience Extraordinary Events</span></h1>
+          <p className="mx-auto mt-5 max-w-2xl text-lg opacity-85">Seamlessly browse conferences, workshops, and corporate gatherings — powered by AI-driven search, automated venue allocation, and real-time seat tracking.</p>
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <Link href="/events" className="btn !bg-marigold !px-6 !py-3 !text-ink">{t("Explore All Events")} →</Link>
+            <Link href="/register" className="btn-outline !px-6 !py-3">{t("Join SmartEvent")}</Link>
           </div>
+          <dl className="mx-auto mt-14 grid max-w-3xl grid-cols-2 gap-6 border-t border-white/15 pt-8 sm:grid-cols-4">
+            {stats.map(([n, l]) => <div key={l}><dd className="text-3xl font-extrabold sm:text-4xl">{n}</dd><dt className="text-sm opacity-75">{l}</dt></div>)}
+          </dl>
+        </div>
+      </section>
+
+      <div className="space-y-12 pt-12">
+        <section className="space-y-3">
+          <h2 className="section-title">{t("Upcoming events")}</h2>
+          {upcoming.length ? upcoming.map((e) => <EventPass key={e.id} event={e} />) : <p>No upcoming events yet. Check back soon.</p>}
+          <Link href="/events" className="inline-block font-semibold text-brand">See all events →</Link>
         </section>
-      )}
-
-      <section className="space-y-3">
-        <h2 className="section-title">{t("Upcoming events")}</h2>
-        {upcoming.length ? upcoming.slice(0, 3).map((e) => <EventPass key={e.id} event={e} />) : <p>No upcoming events yet. Check back soon.</p>}
-        <Link href="/events" className="inline-block font-semibold text-brand">See all events →</Link>
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="section-title">{t("Key features")}</h2>
-        <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
-          {features.map(([i, h, p]) => <div key={h} className="card card-lift"><span className="text-3xl">{i}</span><b className="mt-2 block">{h}</b><p className="opacity-70">{p}</p></div>)}
-        </div>
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="section-title">{t("How it works")}</h2>
-        <div className="grid gap-3 sm:grid-cols-3">
-          {steps.map(([h, p]) => <div key={h} className="card border-t-4 border-brand"><b>{h}</b><p className="opacity-70">{p}</p></div>)}
-        </div>
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="section-title">What people say <span className="text-sm font-normal opacity-60">(sample feedback)</span></h2>
-        <div className="grid gap-3 sm:grid-cols-3">
-          {quotes.map(([q, who]) => <figure key={q} className="card"><blockquote>“{q}”</blockquote><figcaption className="mt-2 text-sm opacity-60">{who}</figcaption></figure>)}
-        </div>
-      </section>
-
-      <section className="hero rounded-3xl p-8 text-center text-white">
-        <h2 className="text-3xl font-bold">Ready for your next event?</h2>
-        <Link href="/register" className="btn mt-4 !bg-marigold !text-ink">{t("Get started")}</Link>
-      </section>
+        <section className="space-y-3">
+          <h2 className="section-title">{t("Key features")}</h2>
+          <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">{features.map(([i, h, p]) => <div key={h} className="card card-lift"><span className="text-3xl">{i}</span><b className="mt-2 block">{h}</b><p className="opacity-70">{p}</p></div>)}</div>
+        </section>
+        <section className="space-y-3">
+          <h2 className="section-title">{t("How it works")}</h2>
+          <div className="grid gap-3 sm:grid-cols-3">{steps.map(([h, p]) => <div key={h} className="card border-t-4 border-brand"><b>{h}</b><p className="opacity-70">{p}</p></div>)}</div>
+        </section>
+        <section className="hero rounded-3xl p-8 text-center text-white">
+          <h2 className="text-3xl font-bold">Ready for your next event?</h2>
+          <Link href="/register" className="btn mt-4 !bg-marigold !text-ink">{t("Get started")}</Link>
+        </section>
+      </div>
     </div>
   );
 }

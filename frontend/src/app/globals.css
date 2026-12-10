@@ -23,3 +23,11 @@ body { background: #F6F7FC; color: #1B1840; font-family: Figtree, system-ui, san
 @media (prefers-reduced-motion: reduce) { .hero, .fade-up { animation: none; } .pass, .card-lift { transition: none; } }
 html.dark body { background: #0F0D24; color: #EDEBFF; }
 html.dark .pass, html.dark .card, html.dark .field { background: #1D1A3D; color: #EDEBFF; }
+body { overflow-x: clip; }
+.full-bleed { margin-left: calc(50% - 50vw); margin-right: calc(50% - 50vw); }
+.orb { position: absolute; border-radius: 9999px; filter: blur(80px); opacity: .35; animation: drift 18s ease-in-out infinite; }
+.float-icon { animation: float 7s ease-in-out infinite; opacity: .55; }
+.grid-bg { background-image: linear-gradient(rgb(255 255 255 / .05) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / .05) 1px, transparent 1px); background-size: 48px 48px; }
+@keyframes float { 50% { transform: translateY(-18px) rotate(4deg); } }
+@keyframes drift { 50% { transform: translate(40px, 30px) scale(1.1); } }
+@media (prefers-reduced-motion: reduce) { .orb, .float-icon { animation: none; } }

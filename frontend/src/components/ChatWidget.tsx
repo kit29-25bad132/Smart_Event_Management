@@ -1,15 +1,17 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { chat } from "@/services/api";
 
 export default function ChatWidget() {
   const path = usePathname();
+  const [auth, setAuth] = useState(false);
+  useEffect(() => setAuth(!!(localStorage.getItem("token") ?? sessionStorage.getItem("token"))), [path]);
   const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState<{ me: boolean; text: string }[]>([{ me: false, text: "Hi! Ask me about events or registration." }]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  if (path === "/ai-assistant") return null;
+  if (path === "/ai-assistant" || !auth) return null;
 
   async function send(e: React.FormEvent) {
     e.preventDefault();

@@ -7,7 +7,7 @@ import { syncNotes, unreadCount } from "@/lib/notify";
 import { LANGS, Lang, useT } from "@/lib/i18n";
 
 const links = [["/events", "Events"], ["/dashboard", "Dashboard"], ["/ai-assistant", "Assistant"], ["/venues", "Venues"], ["/about", "About us"]];
-const adminLinks = [["/admin/events", "Manage events"], ["/admin/users", "Users"], ["/admin/scan", "Scan tickets"], ["/admin/agent-activity", "Activity"]];
+const adminLinks = [["/admin", "Admin panel"]];
 const guarded = ["/dashboard", "/registrations", "/profile", "/ai-assistant", "/admin"];
 const IDLE_MS = 15 * 60 * 1000;
 const getToken = () => localStorage.getItem("token") ?? sessionStorage.getItem("token");

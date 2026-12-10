@@ -48,14 +48,14 @@ export async function cancelRegistration(eventId: string): Promise<void> {
   if (i >= 0) { regs[i].event.registered!--; regs.splice(i, 1); }
 }
 async function auth(path: string, email: string, password: string, remember = true) {
-  if (MOCK) return;
+  if (MOCK) { (remember ? localStorage : sessionStorage).setItem("token", "sample"); return; }
   const r = await http<{ access_token: string }>(path, "POST", { email, password });
   localStorage.removeItem("token"); sessionStorage.removeItem("token");
   (remember ? localStorage : sessionStorage).setItem("token", r.access_token);
 }
 export const login = (email: string, password: string, remember = true) => auth("/api/auth/login", email, password, remember);
 export const signUp = async (email: string, password: string) => {
-  if (MOCK) return;
+  if (MOCK) { localStorage.setItem("token", "sample"); return; }
   await http("/api/auth/register", "POST", { email, password });
   await auth("/api/auth/login", email, password);
 };
@@ -111,7 +111,7 @@ const venues: Venue[] = [
   { id: "v2", name: "Lab 2", location: "Block 3", capacity: 30 },
   { id: "v3", name: "Auditorium", location: "Main building", capacity: 300 },
 ];
-export const getRole = async (): Promise<string> => MOCK ? "ADMIN" : token() ? (await http<{ role: string }>("/api/auth/me")).role.toUpperCase() : "";
+export const getRole = async (): Promise<string> => MOCK ? (token() ? "ADMIN" : "") : token() ? (await http<{ role: string }>("/api/auth/me")).role.toUpperCase() : "";
 export const getVenues = async (): Promise<Venue[]> => MOCK ? [...venues] : http("/api/venues");
 export const getUsers = async (): Promise<{ id: string; email: string; role: string }[]> => MOCK ? [{ id: "1", email: "admin@example.com", role: "ADMIN" }, { id: "2", email: "user@example.com", role: "USER" }] : http("/api/users");
 export type NewEvent = { title: string; venue_id: string; starts_at: string; ends_at: string; capacity: number };

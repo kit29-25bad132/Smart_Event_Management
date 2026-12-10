@@ -6,6 +6,8 @@ import QrCode from "@/components/QrCode";
 import { addToCalendar } from "@/lib/calendar";
 import { getProfile, logActivity } from "@/lib/local";
 import { addNote } from "@/lib/notify";
+import { bookingFor } from "@/lib/bookings";
+import { rupee } from "@/lib/pricing";
 import { attendance, downloadTicket, payloadOf, ticketId } from "@/lib/ticket";
 import { cancelRegistration, getMe, myRegistrations } from "@/services/api";
 import type { Registration } from "@/lib/mocks";
@@ -66,6 +68,7 @@ export default function Tickets() {
                 <div className="min-w-0 flex-1 space-y-1">
                   <Link href={`/events/${e.id}`} className="text-lg font-bold">{e.title}</Link>
                   <p className="text-sm"><span className="opacity-60">{t("Ticket ID")}</span> <b>{ticketId(r.id)}</b></p>
+                  {bookingFor(e.id) && <p className="text-sm"><span className="opacity-60">Booking</span> <b>{bookingFor(e.id)!.id}</b> · {bookingFor(e.id)!.ticketName} × {bookingFor(e.id)!.qty} · {rupee(bookingFor(e.id)!.total)} (simulated payment)</p>}
                   <p className="text-sm"><span className="opacity-60">{t("Participant")}</span> {who || "…"}</p>
                   <p className="text-sm"><span className="opacity-60">Date</span> {when}</p>
                   <p className="text-sm"><span className="opacity-60">Venue</span> {e.venue ?? "To be announced"}</p>

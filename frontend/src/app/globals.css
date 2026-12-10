@@ -31,3 +31,6 @@ body { overflow-x: clip; }
 @keyframes float { 50% { transform: translateY(-18px) rotate(4deg); } }
 @keyframes drift { 50% { transform: translate(40px, 30px) scale(1.1); } }
 @media (prefers-reduced-motion: reduce) { .orb, .float-icon { animation: none; } }
+.toast-in { animation: toastin .4s ease both; }
+@keyframes toastin { from { opacity: 0; transform: translateY(24px); } }
+@media (prefers-reduced-motion: reduce) { .toast-in { animation: none; } }

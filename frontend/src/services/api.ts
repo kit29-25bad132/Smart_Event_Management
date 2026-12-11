@@ -1,3 +1,4 @@
+import { priceFrom } from "@/lib/pricing";
 import { events, regs, ChatReply, EventItem, Registration } from "@/lib/mocks";
 
 const MOCK = process.env.NEXT_PUBLIC_USE_MOCKS !== "false";
@@ -13,7 +14,7 @@ async function http<T>(path: string, method = "GET", body?: unknown): Promise<T>
   });
   if (res.status === 401 && token() && !path.startsWith("/api/auth/")) {
     localStorage.removeItem("token"); sessionStorage.removeItem("token");
-    window.location.href = "/login?expired=1";
+    window.location.href = `/login?expired=1&next=${encodeURIComponent(window.location.pathname)}`;
   }
   if (!res.ok) {
     const err = await res.json().catch(() => null);
@@ -71,6 +72,13 @@ async function runChat(message: string): Promise<ChatReply> {
   const left = (e: EventItem) => (e.registered ?? 0) >= e.capacity ? "fully booked" : `${e.capacity - (e.registered ?? 0)} seats left`;
   const line = (e: EventItem) => `- **${e.title}**, ${new Date(e.starts_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}, ${e.venue ?? "venue to be announced"}, ${left(e)}`;
   const named = events.find((e) => e.title.toLowerCase().split(" ").some((w) => w.length > 3 && m.includes(w)));
+  if (/near me|nearby|near by/.test(m)) return { reply: "Open **Venues** and press **Near me** to sort venues by distance. You can also search by city.", steps: [], intent: "venues" };
+  if (/\b(how|steps|process)\b.*\b(register|book)/.test(m)) return { reply: "To register:\n- Open an event and press **Register Now**.\n- Log in if asked.\n- Choose a ticket category and quantity, then press **Proceed to Payment**.\n- Your ticket appears in **My Registrations**.", steps: [], intent: "help" };
+  if (/price|cost|how much/.test(m)) return { reply: `Ticket prices depend on the event and category. Sample prices:\n${events.slice(0, 5).map((e) => `- **${e.title}**: ${priceFrom(e)}`).join("\n")}`, steps: [{ tool: "get_event_details", status: "done" }], intent: "prices" };
+  if (/recommend|suggest/.test(m)) {
+    const top = [...events].filter((e) => (e.registered ?? 0) < e.capacity).sort((a, b) => (b.registered ?? 0) / b.capacity - (a.registered ?? 0) / a.capacity).slice(0, 3);
+    return { reply: `Popular events with seats left:\n${top.map(line).join("\n")}`, steps: [{ tool: "search_events", status: "done" }], intent: "recommend" };
+  }
   if (/register|book|sign me up/.test(m)) {
     const target = named ?? events[0];
     try {
@@ -83,7 +91,7 @@ async function runChat(message: string): Promise<ChatReply> {
   if (/where|venue|location|when|time|schedule/.test(m) && named)
     return { reply: `**${named.title}** is at ${named.venue ?? "a venue to be announced"} on ${new Date(named.starts_at).toLocaleString("en-IN", { dateStyle: "full", timeStyle: "short" })}.`, steps: [{ tool: "get_event_details", status: "done" }], intent: "details" };
   if (/policy|refund|cancel|rule/.test(m))
-    return { reply: "Sample mode: policy answers come from the connected assistant. To cancel a registration, open My tickets.", steps: [], intent: "policy" };
+    return { reply: "Sample mode: policy answers come from the connected assistant. To cancel a booking, open **My Registrations** and press **Cancel registration** on the ticket.", steps: [], intent: "policy" };
   const words = m.split(/\W+/).filter((w) => w.length > 3 && !["find", "show", "what", "which", "events", "event", "have", "this", "that", "with", "seats", "left", "there", "happening", "weekend", "month"].includes(w));
   let found = events.filter((e) => words.some((w) => `${e.title} ${e.description}`.toLowerCase().includes(w)));
   if (!found.length) found = events;

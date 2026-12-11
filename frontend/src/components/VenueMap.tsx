@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import "leaflet/dist/leaflet.css";
 import type { LayerGroup, Map as LMap, LatLngTuple } from "leaflet";
 
-export type Pin = { id: string; name: string; lat: number; lng: number };
+export type Pin = { id: string; name: string; address?: string; lat: number; lng: number };
 
 export default function VenueMap({ pins, selected, onSelect, me }: { pins: Pin[]; selected: string; onSelect: (id: string) => void; me: LatLngTuple | null }) {
   const el = useRef<HTMLDivElement>(null);
@@ -25,7 +25,12 @@ export default function VenueMap({ pins, selected, onSelect, me }: { pins: Pin[]
       pins.forEach((p) => {
         const on = p.id === selected;
         const icon = L.divIcon({ className: "", html: `<div style="font-size:${on ? 38 : 28}px;line-height:1">📍</div>`, iconSize: [30, 30], iconAnchor: [15, 30] });
-        L.marker([p.lat, p.lng], { icon, title: p.name }).on("click", () => onSelect(p.id)).addTo(group.current!);
+        const pop = document.createElement("div");
+        const b = document.createElement("b");
+        b.textContent = p.name;
+        pop.append(b, document.createElement("br"), document.createTextNode(p.address ?? ""));
+        const marker = L.marker([p.lat, p.lng], { icon, title: p.name }).bindPopup(pop).on("click", () => onSelect(p.id)).addTo(group.current!);
+        if (on) marker.openPopup();
         pts.push([p.lat, p.lng]);
       });
       if (me) { L.circleMarker(me, { radius: 8, color: "#5B3DF5", fillOpacity: 0.8 }).bindTooltip("You").addTo(group.current!); pts.push(me); }

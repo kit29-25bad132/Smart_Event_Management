@@ -10,7 +10,7 @@ type Msg = { id: string; me: boolean; text: string; at: number; steps?: Step[]; 
 type Conv = { id: string; title: string; updated: number; msgs: Msg[] };
 
 const KEY = "chats";
-const SUGGESTIONS = ["Find AI workshops this weekend", "Which events still have seats left?", "Register me for the AI agents workshop", "Where is the cloud bootcamp held?", "What is the cancellation policy?", "What events are on this month?"];
+const SUGGESTIONS = ["Find upcoming events", "Recommend events", "Find venues near me", "How to register for an event?", "What are the ticket prices?", "How can I cancel a booking?"];
 const CONFIRM = /CONFIRM CANCEL (?:EVENT|REGISTRATION) [0-9a-fA-F-]{36}/;
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 const time = (t: number) => new Date(t).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });

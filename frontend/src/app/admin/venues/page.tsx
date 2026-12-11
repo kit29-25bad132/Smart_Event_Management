@@ -33,7 +33,6 @@ export default function ManageVenues() {
         {venues.map((v) => <div key={v.id} className="flex items-center justify-between p-4"><span><b>{v.name}</b><br /><span className="text-sm opacity-60">{v.location} · {v.capacity} seats</span></span><button className="font-semibold text-brand" onClick={() => setEdit(v)}>Edit</button></div>)}
         {venues.length === 0 && <p className="p-4 opacity-70">No venues yet.</p>}
       </div>
-      <p className="text-xs opacity-60">Map position, facilities and parking are edited on the public Venues page.</p>
     </div>
   );
 }

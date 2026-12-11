@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { savedIds } from "@/components/EventPass";
-import { LANGS, Lang, useT } from "@/lib/i18n";
+import { useT } from "@/lib/i18n";
 import { getProfile, saveProfile } from "@/lib/local";
 import { getEvents, getMe, updateProfile } from "@/services/api";
 import type { EventItem } from "@/lib/mocks";
@@ -114,7 +114,6 @@ export default function Profile() {
 
         <section className="card space-y-3">
           <h2 className="section-title">Preferences</h2>
-          <label className="block">Language<select className="field" value={lang} onChange={(e) => setLang(e.target.value as Lang)}>{Object.entries(LANGS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           <label className="block">Theme<select className="field" value={theme} onChange={(e) => chooseTheme(e.target.value)}><option value="light">Light</option><option value="dark">Dark</option></select></label>
         </section>
 

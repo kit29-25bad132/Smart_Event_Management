@@ -9,7 +9,7 @@ import type { EventItem } from "@/lib/mocks";
 
 const stats = [["10K+", "Attendees"], ["300+", "Events Hosted"], ["50+", "Top Venues"], ["99.9%", "Uptime"]];
 const floaters = [["🎟️", "left-[6%] top-[24%]", "0s"], ["📅", "right-[8%] top-[20%]", "1.2s"], ["🎤", "left-[11%] bottom-[26%]", "2.1s"], ["💡", "right-[12%] bottom-[22%]", "0.6s"], ["🎓", "left-[47%] top-[12%]", "1.8s"]];
-const features = [["🔎", "Smart search", "Find events by name, date or open seats."], ["🤖", "AI assistant", "Ask in plain language and let the assistant register you."], ["📊", "Seat tracking", "See how full an event is before you decide."], ["📅", "Calendar view", "See the whole month and add events to your calendar."], ["🌐", "Multilingual", "Use SmartEvent in English, Hindi or Tamil."], ["🔒", "Secure sign in", "Human verification, session timeout and protected pages."]];
+const features = [["🔎", "Smart search", "Find events by name, date or open seats."], ["🤖", "AI assistant", "Ask in plain language and let the assistant register you."], ["📊", "Seat tracking", "See how full an event is before you decide."], ["📅", "Calendar view", "See the whole month and add events to your calendar."], ["🎫", "QR tickets", "Get a QR ticket for every booking and show it at the entrance."], ["🔒", "Secure sign in", "Human verification, session timeout and protected pages."]];
 const steps = [["1. Sign up", "Create your free account in a minute."], ["2. Ask or browse", "Search events, or tell the assistant what you want."], ["3. Get your ticket", "Register, then add the event to your calendar."]];
 
 export default function Home() {

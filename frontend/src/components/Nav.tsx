@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { getRole, myRegistrations } from "@/services/api";
 import { syncNotes, unreadCount } from "@/lib/notify";
-import { LANGS, Lang, useT } from "@/lib/i18n";
+import { useT } from "@/lib/i18n";
 
 const publicLinks = [["/", "Home"], ["/events", "Events"], ["/about", "About"]];
 const memberLinks = [["/dashboard", "Dashboard"], ["/events", "Events"], ["/registrations", "My Registrations"], ["/ai-assistant", "AI Assistant"], ["/venues", "Venues"], ["/profile", "Profile"]];
@@ -15,7 +15,7 @@ const getToken = () => localStorage.getItem("token") ?? sessionStorage.getItem("
 export default function Nav() {
   const path = usePathname();
   const router = useRouter();
-  const { t, lang, setLang } = useT();
+  const { t } = useT();
   const [role, setRole] = useState("");
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [open, setOpen] = useState(false);
@@ -77,9 +77,7 @@ export default function Nav() {
           {signedIn !== null && links.map(([h, l]) => <Link key={h} href={h} className={active(h)}>{t(l)}</Link>)}
         </div>
         <div className="ml-auto flex items-center gap-3 lg:ml-0">
-          <select aria-label="Language" value={lang} onChange={(e) => setLang(e.target.value as Lang)} className="rounded bg-white/15 px-1 py-1 text-sm">
-            {Object.entries(LANGS).map(([k, v]) => <option key={k} value={k} className="text-ink">{v}</option>)}
-          </select>
+
           <button onClick={theme} aria-label="Switch light or dark mode">◐</button>
           {signedIn === true && (
             <>

@@ -55,3 +55,14 @@ class EventOut(EventCreate):
 
     id: UUID
     created_by: UUID
+    venue: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def expose_venue_name(cls, value):
+        if hasattr(value, "venue"):
+            return {
+                field: getattr(value, field)
+                for field in ("id", "created_by", "venue_id", "title", "description", "starts_at", "ends_at", "capacity", "status")
+            } | {"venue": value.venue.name if value.venue else None}
+        return value

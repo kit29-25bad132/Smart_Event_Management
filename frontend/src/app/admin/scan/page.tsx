@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { attendance, attendedAt, markAttended, parsePayload, ticketId } from "@/lib/ticket";
-import { getRole, verifyTicket, Verdict } from "@/services/api";
+import { checkInTicket, getRole, verifyTicket, Verdict } from "@/services/api";
 
 type Result = Verdict & { used?: number };
 const time = (t: number) => new Date(t).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
@@ -21,6 +21,10 @@ export default function Scan() {
   useEffect(() => { getRole().then((r) => setAdmin(r === "ADMIN")).catch(() => setAdmin(false)); return stop; }, []);
 
   async function handle(text: string) {
+    if (text.trim().startsWith("SE-")) {
+      try { await checkInTicket(text.trim()); return setResult({ ok: true, reason: "Valid ticket. Checked in on the server." }); }
+      catch (e) { return setResult({ ok: false, reason: `Could not verify: ${(e as Error).message}` }); }
+    }
     const p = parsePayload(text);
     if (!p) return setResult({ ok: false, reason: "This is not a SmartEvent ticket." });
     try {
@@ -94,7 +98,7 @@ export default function Scan() {
               {result.participant && <p className="text-ink dark:text-white">{result.participant}</p>}
             </div>
           )}
-          <p className="text-xs opacity-60">A ticket can be used once on this device. Check-ins are remembered on the device that scanned them.</p>
+          <p className="text-xs opacity-60">Check-ins are verified and recorded by the backend against the server ticket.</p>
         </section>
       </div>
       <section className="card space-y-2">

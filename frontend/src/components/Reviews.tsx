@@ -2,7 +2,8 @@
 import { useT } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { average, Review, reviewsFor } from "@/lib/reviews";
+import { average, Review } from "@/lib/reviews";
+import { listEventFeedback } from "@/lib/feedback";
 import { myRegistrations } from "@/services/api";
 import type { EventItem } from "@/lib/mocks";
 
@@ -12,7 +13,7 @@ export default function Reviews({ event }: { event: EventItem }) {
   const [list, setList] = useState<Review[]>([]);
   const [registered, setRegistered] = useState(false);
   useEffect(() => {
-    setList(reviewsFor(event.id));
+    listEventFeedback(event.id).then((rows) => setList(rows.map((r) => ({ id: r.id, eventId: r.eventId, eventTitle: r.eventTitle, author: r.userName, userEmail: r.userEmail, rating: r.overall, organization: r.organization, venue: r.venue, text: r.comment, at: +new Date(r.createdAt), reply: r.reply ? { text: r.reply.text, at: +new Date(r.reply.at) } : undefined })))).catch(() => setList([]));
     myRegistrations().then((r) => setRegistered(r.some((x) => x.event.id === event.id))).catch(() => setRegistered(false));
   }, [event.id]);
 

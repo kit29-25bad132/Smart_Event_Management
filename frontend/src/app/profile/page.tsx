@@ -39,7 +39,7 @@ export default function Profile() {
       const s = Math.min(img.width, img.height);
       c.getContext("2d")?.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 160, 160);
       const url = c.toDataURL("image/jpeg", 0.8);
-      setAvatar(url); saveProfile({ avatar: url }); setMsg(["Photo updated.", true]);
+      setAvatar(url); saveProfile({ avatar: url }); updateProfile({ avatar_url: url }).then(() => setMsg(["Photo updated.", true])).catch((e) => setMsg([e.message, false]));
     };
     img.src = URL.createObjectURL(file);
   }
@@ -50,7 +50,8 @@ export default function Profile() {
     if (phone && !/^\+?[\d\s-]{7,15}$/.test(phone)) return setMsg(["Enter a valid phone number.", false]);
     if (!/^\S+@\S+\.\S+$/.test(email)) return setMsg(["Enter a valid email address.", false]);
     try {
-      if (email !== me.email) { await updateProfile({ email }); setMe({ ...me, email }); }
+      await updateProfile({ email, full_name: name.trim(), phone: phone.trim(), avatar_url: avatar });
+      setMe({ ...me, email });
       saveProfile({ name: name.trim(), phone: phone.trim() });
       setMsg(["Profile saved.", true]);
     } catch (err) { setMsg([(err as Error).message, false]); }

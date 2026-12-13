@@ -8,9 +8,7 @@ import TicketSection from "@/components/TicketSection";
 import { savedIds } from "@/components/EventPass";
 import { categoryOf, styleOf } from "@/lib/categories";
 import { addToCalendar } from "@/lib/calendar";
-import { logActivity } from "@/lib/local";
-import { addNote } from "@/lib/notify";
-import { getEvent, getEvents, myRegistrations, register } from "@/services/api";
+import { getEvent, getEvents, getSavedEventIds, myRegistrations, register, removeSavedEvent, saveEvent } from "@/services/api";
 import type { EventItem } from "@/lib/mocks";
 
 const hasToken = () => !!(localStorage.getItem("token") ?? sessionStorage.getItem("token"));
@@ -44,7 +42,7 @@ export default function EventDetails() {
       await checkRegistered();
     } catch (err) { setMsg((err as Error).message); }
   }
-  useEffect(() => { setNow(Date.now()); setSaved(savedIds().includes(id)); load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setNow(Date.now()); getSavedEventIds().then((ids) => setSaved(ids.includes(id))).catch(() => setSaved(savedIds().includes(id))); load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!event) return <p>{msg || "Loading…"}</p>;
   const cat = categoryOf(event);
@@ -64,9 +62,6 @@ export default function EventDetails() {
     try {
       await register(id);
       setRegistered(true); setOk(true); setMsg("You are registered. Your ticket is in My Registrations.");
-      logActivity(`Registered for ${event!.title}`);
-      addNote(`reg-${id}-${Date.now()}`, "registered", `You are registered for ${event!.title}.`, "/registrations");
-      addNote(`tkt-${id}-${Date.now()}`, "ticket", `Your ticket for ${event!.title} is ready.`, "/registrations");
       await load();
     } catch (err) {
       const m = (err as Error).message;
@@ -80,8 +75,9 @@ export default function EventDetails() {
     if (!hasToken()) return router.push("/login?next=" + encodeURIComponent(`/events/${id}`));
     document.getElementById("book")?.scrollIntoView({ behavior: "smooth" });
   }
-  function toggleSave() {
+  async function toggleSave() {
     const rest = savedIds().filter((i) => i !== id);
+    if (saved) await removeSavedEvent(id); else await saveEvent(id);
     localStorage.setItem("saved", JSON.stringify(saved ? rest : [...rest, id]));
     setSaved(!saved);
   }

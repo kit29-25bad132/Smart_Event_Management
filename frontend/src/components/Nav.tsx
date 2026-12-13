@@ -2,8 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { getRole, myRegistrations } from "@/services/api";
-import { syncNotes, unreadCount } from "@/lib/notify";
+import { getNotifications, getRole } from "@/services/api";
 import { useT } from "@/lib/i18n";
 
 const publicLinks = [["/", "Home"], ["/events", "Events"], ["/about", "About"]];
@@ -40,14 +39,8 @@ export default function Nav() {
   }, [path, router]);
 
   useEffect(() => {
-    const upd = () => setUnread(unreadCount());
-    upd();
-    window.addEventListener("notes-changed", upd);
-    if (getToken() && Date.now() - Number(sessionStorage.getItem("last-sync") ?? 0) > 300000) {
-      sessionStorage.setItem("last-sync", String(Date.now()));
-      myRegistrations().then((r) => syncNotes(r.map((x) => x.event))).catch(() => {});
-    }
-    return () => window.removeEventListener("notes-changed", upd);
+    if (getToken()) getNotifications().then((rows) => setUnread(rows.filter((n) => !n.read_at).length)).catch(() => setUnread(0));
+    else setUnread(0);
   }, [path]);
 
   useEffect(() => {

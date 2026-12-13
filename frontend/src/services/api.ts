@@ -32,8 +32,7 @@ function mockRegister(id: string) {
 }
 
 async function withVenues(list: EventItem[]) {
-  const venues = await http<{ id: string; name: string }[]>("/api/venues");
-  return list.map((e) => ({ ...e, venue: venues.find((v) => v.id === e.venue_id)?.name }));
+  return list;
 }
 export const getEvents = async (): Promise<EventItem[]> => MOCK ? [...events] : withVenues(await http("/api/events?status=PUBLISHED&page_size=100"));
 export const getEvent = async (id: string): Promise<EventItem | undefined> => MOCK ? events.find((e) => e.id === id) : (await withVenues([await http(`/api/events/${id}`)]))[0];
@@ -41,7 +40,8 @@ export const register = async (id: string): Promise<void> => MOCK ? mockRegister
 export async function myRegistrations(): Promise<Registration[]> {
   if (MOCK) return [...regs];
   const mine = await http<{ id: string; event_id: string; status: string }[]>("/api/registrations/me");
-  return Promise.all(mine.filter((r) => r.status.toLowerCase() !== "cancelled").map(async (r) => ({ id: r.id, event: (await getEvent(r.event_id))! })));
+  const tickets = await getTickets().catch(() => []);
+  return Promise.all(mine.filter((r) => r.status.toLowerCase() !== "cancelled").map(async (r) => ({ id: r.id, event: (await getEvent(r.event_id))!, ticket: tickets.find((t) => t.registration_id === r.id) })));
 }
 export async function cancelRegistration(eventId: string): Promise<void> {
   if (!MOCK) return http(`/api/events/${eventId}/register`, "DELETE");
@@ -121,6 +121,18 @@ const venues: Venue[] = [
 ];
 export const getRole = async (): Promise<string> => MOCK ? (token() ? "ADMIN" : "") : token() ? (await http<{ role: string }>("/api/auth/me")).role.toUpperCase() : "";
 export const getVenues = async (): Promise<Venue[]> => MOCK ? [...venues] : http("/api/venues");
+export const getSavedEventIds = async (): Promise<string[]> => MOCK ? savedIdsLocal() : (await http<{ event_id: string }[]>("/api/saved-events")).map((x) => x.event_id);
+export const saveEvent = async (id: string): Promise<void> => { if (!MOCK) { await http(`/api/saved-events/${id}`, "POST"); return; } savedIdsLocal().push(id); }
+export const removeSavedEvent = async (id: string): Promise<void> => { if (!MOCK) { await http(`/api/saved-events/${id}`, "DELETE"); return; } }
+function savedIdsLocal(): string[] { try { return JSON.parse(localStorage.getItem("saved") ?? "[]"); } catch { return []; } }
+export type ApiNotification = { id: string; kind: string; text: string; href?: string; read_at?: string; created_at: string };
+export const getNotifications = async (): Promise<ApiNotification[]> => http("/api/notifications");
+export const markNotificationRead = async (id: string): Promise<void> => { await http(`/api/notifications/${id}/read`, "PATCH"); };
+export const markAllNotificationsRead = async (): Promise<void> => { await http("/api/notifications/read-all", "POST"); };
+export type ApiTicket = { id: string; registration_id: string; public_code: string; event_id: string; event_title: string; starts_at: string; ends_at: string; venue: string; status: string; checked_in_at?: string };
+export const getTickets = async (): Promise<ApiTicket[]> => http("/api/tickets/me");
+export const checkInTicket = async (code: string): Promise<{ ticket_id: string; checked_in_at: string }> => http(`/api/tickets/${encodeURIComponent(code)}/check-in`, "POST");
+export const getEventTickets = async (eventId: string): Promise<ApiTicket[]> => http(`/api/events/${eventId}/tickets`);
 export const getUsers = async (): Promise<{ id: string; email: string; role: string }[]> => MOCK ? [{ id: "1", email: "admin@example.com", role: "ADMIN" }, { id: "2", email: "user@example.com", role: "USER" }] : http("/api/users");
 export type NewEvent = { title: string; venue_id: string; starts_at: string; ends_at: string; capacity: number };
 export async function createEvent(data: NewEvent): Promise<void> {
@@ -133,9 +145,9 @@ export async function cancelEvent(id: string): Promise<void> {
   if (i >= 0) events.splice(i, 1);
 }
 
-export const updateProfile = async (d: { email?: string; password?: string }): Promise<void> => MOCK ? undefined : http("/api/users/me", "PATCH", d);
+export const updateProfile = async (d: { email?: string; password?: string; full_name?: string; phone?: string; avatar_url?: string }): Promise<void> => MOCK ? undefined : http("/api/users/me", "PATCH", d);
 
-export const getMe = async (): Promise<{ email: string; role: string }> => MOCK ? { email: "demo@smartevent.com", role: "ADMIN" } : http("/api/users/me");
+export const getMe = async (): Promise<{ email: string; role: string; full_name?: string; phone?: string; avatar_url?: string }> => MOCK ? { email: "demo@smartevent.com", role: "ADMIN" } : http("/api/users/me");
 
 export type Verdict = { ok: boolean; reason: string; event?: EventItem; participant?: string };
 export async function verifyTicket(regId: string, eventId: string): Promise<Verdict> {

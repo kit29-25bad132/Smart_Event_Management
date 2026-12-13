@@ -13,7 +13,7 @@
 //     venue_rating, comment, created_at, reply? }
 // Until those routes exist (404/405/501 or no server address), feedback is kept on this device instead.
 import { getProfile } from "@/lib/local";
-import { addReview, deleteReview, replyTo, reviews } from "@/lib/reviews";
+import { addReview, deleteReview, replyTo, reviews, reviewsFor } from "@/lib/reviews";
 import { getEvents, getMe } from "@/services/api";
 
 export type Feedback = { id: string; eventId: string; eventTitle: string; userName: string; userEmail: string; overall: number; organization: number; venue: number; comment: string; createdAt: string; reply?: { text: string; at: string } };
@@ -83,6 +83,16 @@ export async function listMyFeedback(): Promise<Feedback[]> {
   }
   const me = await whoAmI();
   return reviews().filter((r) => (r.userEmail ? r.userEmail === me.email : r.author === me.name)).map(fromLocal);
+}
+
+export async function listEventFeedback(eventId: string): Promise<Feedback[]> {
+  try {
+    const [rows, titles] = await Promise.all([call<Record<string, unknown>[]>(`/api/events/${encodeURIComponent(eventId)}/feedback`), titleMap()]);
+    return rows.map((r) => fromApi(r, titles));
+  } catch (e) {
+    if (!(e instanceof Unavailable)) throw e;
+  }
+  return reviewsFor(eventId).map(fromLocal);
 }
 
 export async function submitFeedback(input: FeedbackInput): Promise<Saved> {

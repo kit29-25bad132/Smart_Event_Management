@@ -4,6 +4,7 @@ from uuid import UUID
 
 from fastapi import HTTPException
 from sqlalchemy import select, func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import Attendance, Event, Feedback, Notification, Registration, RegistrationStatus, SavedEvent, Ticket, User
@@ -60,11 +61,15 @@ def ticket_for_user(db: Session, ticket_id: UUID, user: User):
 
 
 def check_in(db: Session, code: str, admin: User):
-    row = db.execute(select(Ticket, Registration, Event).join(Registration, Ticket.registration_id == Registration.id).join(Event, Registration.event_id == Event.id).where(Ticket.public_code == code)).first()
-    if not row or row.Registration.status != RegistrationStatus.ACTIVE:
+    row = db.execute(select(Ticket, Registration, Event).join(Registration, Ticket.registration_id == Registration.id).join(Event, Registration.event_id == Event.id).where(Ticket.public_code == code).with_for_update()).first()
+    if not row or row.Registration.status != RegistrationStatus.ACTIVE or row.Event.status != "PUBLISHED":
         raise HTTPException(404, "Active ticket not found")
     if db.scalar(select(Attendance).where(Attendance.ticket_id == row.Ticket.id)):
         raise HTTPException(409, "Ticket has already been checked in")
     attendance = Attendance(ticket_id=row.Ticket.id, checked_in_by=admin.id)
-    db.add(attendance); db.commit(); db.refresh(attendance)
-    return attendance
+    try:
+        db.add(attendance); db.commit(); db.refresh(attendance)
+        return attendance
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, "Ticket has already been checked in") from exc

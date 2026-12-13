@@ -6,8 +6,8 @@ class Settings(BaseSettings):
     app_name: str = "Agentic AI Smart Event Management System API"
     environment: str = "development"
     log_level: str = "INFO"
-    backend_cors_origins: str = "http://localhost:3000"
-    database_url: str = "postgresql+psycopg://smart_event:change-me@localhost:5432/smart_event_management"
+    backend_cors_origins: str = "http://localhost:3001"
+    database_url: str = "postgresql+psycopg://smart_event:change-me@localhost:5435/smart_event_management"
     jwt_secret_key: str = ""
     jwt_algorithm: str = "HS256"
     jwt_access_token_expire_minutes: int = 30

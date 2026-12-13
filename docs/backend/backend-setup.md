@@ -7,7 +7,7 @@ cd backend
 uv sync --extra dev
 Copy-Item .env.example .env
 uv run alembic upgrade head
-uv run uvicorn app.main:app --reload --port 8000
+uv run uvicorn app.main:app --reload --port 8001
 ```
 
 On managed Windows systems that block SQLAlchemy's optional native Cython extensions, use SQLAlchemy's supported pure-Python rebuild path:

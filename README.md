@@ -79,7 +79,7 @@ uv sync --locked --extra dev
 uv run uvicorn app.main:app --reload
 ```
 
-The API documentation is available at `http://127.0.0.1:8000/docs`.
+The API documentation is available at `http://127.0.0.1:8001/docs`.
 
 To run backend tests:
 

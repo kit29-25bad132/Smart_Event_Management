@@ -13,7 +13,7 @@ pip install -e ".[dev]"
 Copy-Item .env.example .env
 python -c "import fastapi, sqlalchemy, alembic, jwt; print('backend imports: PASS')"
 python -m pytest -v
-uvicorn app.main:app --reload --port 8000
+uvicorn app.main:app --reload --port 8001
 ```
 
 `/api/ready` requires a reachable development PostgreSQL database configured in `backend/.env`; `/api/health` and `/docs` do not. Never copy production credentials into examples or tests.
@@ -26,7 +26,7 @@ export UV_PROJECT_ENVIRONMENT=/home/kit29/.venvs/smart-event-backend
 uv sync --locked --extra dev
 uv run python -c 'import fastapi, sqlalchemy, alembic, jwt; print("backend imports: PASS")'
 uv run python -m pytest -v
-uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8001
 ```
 
 Use the isolated PostgreSQL instructions in `docs/backend/phase2-wsl-validation.md` for integration tests. Do not run migrations or destructive tests against Supabase without explicit approval.
@@ -44,6 +44,6 @@ npm run build
 npm run dev
 ```
 
-Open `http://localhost:3000`. API checks: `http://localhost:8000/api/health` and `/api/ready`.
+Open `http://localhost:3001`. API checks: `http://localhost:8001/api/health` and `/api/ready`.
 
 The frontend uses `NEXT_PUBLIC_API_URL` from `frontend/.env.local`. If a Windows production build reports `spawn EPERM`, repeat the build in WSL or a permitted local CI environment; do not weaken the build configuration to hide the failure.

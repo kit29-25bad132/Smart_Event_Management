@@ -1,13 +1,12 @@
 services:
   smart-event-postgres-dev:
     image: pgvector/pgvector:0.8.0-pg16
-    container_name: smart-event-postgres-dev
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-smart_event}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-local-only}
       POSTGRES_DB: ${POSTGRES_DB:-smart_event_management}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "${POSTGRES_PORT:-5435}:5432"
     volumes:
       - smart_event_postgres_dev_data:/var/lib/postgresql/data
     healthcheck:
@@ -18,7 +17,6 @@ services:
 
   smart-event-postgres-test:
     image: pgvector/pgvector:0.8.0-pg16
-    container_name: smart-event-postgres-test
     environment:
       POSTGRES_USER: ${TEST_POSTGRES_USER:-smart_event_test}
       POSTGRES_PASSWORD: ${TEST_POSTGRES_PASSWORD:-change-me-test-only}

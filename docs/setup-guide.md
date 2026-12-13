@@ -53,3 +53,5 @@ Authentication uses Cloudflare Turnstile. For local development, set the documen
 The JSON auth endpoints are `POST /api/auth/register` and `POST /api/auth/login` with `email`, `password`, and (when enabled) `turnstile_token`. Swagger's OAuth2 `Authorize` flow uses `POST /api/auth/token` with the email in the OAuth2 `username` field; when Turnstile is enabled, include a valid `turnstile_token` form field as well. `GET /api/auth/me` and `GET /api/users/me` require `Authorization: Bearer <access_token>`.
 
 Run `alembic upgrade head` after pulling changes. The current head adds profile fields, saved events, feedback, user notifications, server-backed tickets and server-verified attendance. Events are publicly discoverable when published; venue listing and all administrative operations require authentication/authorization.
+
+For a local administrator, run `python -m scripts.create_admin` from `backend`. It prompts for the password without accepting it as a command-line argument and refuses to run when `ENVIRONMENT=production`.

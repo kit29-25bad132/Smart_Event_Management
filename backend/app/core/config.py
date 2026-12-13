@@ -1,5 +1,5 @@
 from functools import lru_cache
-from pydantic import HttpUrl, SecretStr, model_validator
+from pydantic import Field, HttpUrl, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     agent_model_endpoint: HttpUrl | None = None
     agent_model: str | None = None
     agent_model_api_key: SecretStr | None = None
+    rag_openai_api_key: SecretStr | None = None
+    rag_min_similarity: float = Field(default=0.65, ge=0, le=1)
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", case_sensitive=False)
 
     @model_validator(mode="after")

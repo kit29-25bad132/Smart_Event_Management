@@ -9,7 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from sqlalchemy.exc import IntegrityError
 from fastapi.responses import JSONResponse
 from app.db.session import engine
-from app.api import agent, auth, users, venues, events, registrations
+from app.api import agent, auth, users, venues, events, registrations, rag
 
 settings = get_settings()
 logging.basicConfig(level=settings.log_level.upper(), format="%(levelname)s %(name)s %(message)s")
@@ -25,6 +25,7 @@ app = FastAPI(title=settings.app_name, version="0.2.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 app.include_router(auth.router); app.include_router(users.router); app.include_router(venues.router); app.include_router(events.router); app.include_router(registrations.router)
 app.include_router(agent.router)
+app.include_router(rag.router)
 
 @app.exception_handler(Exception)
 async def unhandled(_: Request, exc: Exception):

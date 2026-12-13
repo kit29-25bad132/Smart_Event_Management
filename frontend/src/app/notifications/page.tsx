@@ -2,8 +2,9 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useT } from "@/lib/i18n";
-import { Note } from "@/lib/notify";
 import { getNotifications, markAllNotificationsRead, markNotificationRead } from "@/services/api";
+
+type Note = { id: string; kind: "registered" | "ticket" | "reminder" | "changed" | "cancelled"; text: string; at: number; read: boolean; href?: string };
 
 const icon = { registered: "🎟️", ticket: "🎫", reminder: "⏰", changed: "🔄", cancelled: "⚠️" };
 

@@ -31,7 +31,7 @@ export async function downloadTicket(t: { id: string; title: string; when: strin
   g.fillStyle = "#fff"; g.font = "bold 30px sans-serif"; g.fillText("SmartEvent ticket", 30, 52);
   g.fillStyle = "#1B1840"; g.font = "bold 28px sans-serif"; g.fillText(t.title, 30, 135, 420);
   g.font = "20px sans-serif";
-  [["Date", t.when], ["Venue", t.venue], ["Participant", t.who], ["Ticket ID", t.id]].forEach(([k, v], i) => {
+  ([["Date", t.when], ["Venue", t.venue], ["Participant", t.who], ["Ticket ID", t.id]] as [string, string][]).forEach(([k, v], i) => {
     g.fillStyle = "#6b6b8a"; g.fillText(k, 30, 190 + i * 48);
     g.fillStyle = "#1B1840"; g.fillText(v, 160, 190 + i * 48, 290);
   });

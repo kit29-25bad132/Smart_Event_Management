@@ -1,7 +1,7 @@
 import { priceFrom } from "@/lib/pricing";
 import { events, regs, ChatReply, EventItem, Registration } from "@/lib/mocks";
 
-const MOCK = process.env.NEXT_PUBLIC_USE_MOCKS !== "false";
+const MOCK = process.env.NEXT_PUBLIC_USE_MOCKS === "true";
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
 
 const token = () => (typeof window === "undefined" ? null : localStorage.getItem("token") ?? sessionStorage.getItem("token"));
@@ -32,7 +32,7 @@ function mockRegister(id: string) {
 }
 
 async function withVenues(list: EventItem[]) {
-  const venues = await http<{ id: string; name: string }[]>("/api/venues").catch(() => []);
+  const venues = await http<{ id: string; name: string }[]>("/api/venues");
   return list.map((e) => ({ ...e, venue: venues.find((v) => v.id === e.venue_id)?.name }));
 }
 export const getEvents = async (): Promise<EventItem[]> => MOCK ? [...events] : withVenues(await http("/api/events?status=PUBLISHED&page_size=100"));

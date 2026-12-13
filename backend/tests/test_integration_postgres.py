@@ -303,11 +303,12 @@ def test_saved_feedback_notifications_and_ticket_attendance_contract(client, db_
 
     assert client.post("/api/feedback", headers=headers, json={"event_id": event["id"], "overall_rating": 5, "organization_rating": 5, "venue_rating": 5, "comment": "too early"}).status_code == 403
     assert client.post(f"/api/events/{event['id']}/register", headers=headers).status_code == 201
+    assert client.post(f"/api/events/{event['id']}/register", headers=headers).status_code == 409
     ticket = client.get("/api/tickets/me", headers=headers)
     assert ticket.status_code == 200 and ticket.json()[0]["public_code"].startswith("SE-")
 
     notes = client.get("/api/notifications", headers=headers)
-    assert notes.status_code == 200 and notes.json()[0]["kind"] == "registered"
+    assert notes.status_code == 200 and [n["kind"] for n in notes.json()].count("registered") == 1
     feedback = client.post("/api/feedback", headers=headers, json={"event_id": event["id"], "overall_rating": 5, "organization_rating": 4, "venue_rating": 5, "comment": "Great event"})
     assert feedback.status_code == 201
     assert client.post("/api/feedback", headers=headers, json={"event_id": event["id"], "overall_rating": 5, "organization_rating": 4, "venue_rating": 5, "comment": "Duplicate"}).status_code == 409
@@ -323,6 +324,9 @@ def test_event_cancellation_notifies_users_and_invalidates_tickets(client, db_se
     headers = {"Authorization": f"Bearer {user['access_token']}"}
     assert client.post(f"/api/events/{event['id']}/register", headers=headers).status_code == 201
     ticket = client.get("/api/tickets/me", headers=headers).json()[0]["public_code"]
+    assert client.patch(f"/api/events/{event['id']}", headers={"Authorization": f"Bearer {admin_token}"}, json={"title": "Updated cancellation event"}).status_code == 200
+    changed_notes = client.get("/api/notifications", headers=headers).json()
+    assert any(n["kind"] == "changed" for n in changed_notes)
     assert client.post(f"/api/events/{event['id']}/cancel", headers={"Authorization": f"Bearer {admin_token}"}).status_code == 200
     assert client.post(f"/api/tickets/{ticket}/check-in", headers={"Authorization": f"Bearer {admin_token}"}).status_code == 404
     notes = client.get("/api/notifications", headers=headers).json()

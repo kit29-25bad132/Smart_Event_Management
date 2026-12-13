@@ -12,6 +12,7 @@ venv/
 .ruff_cache/
 node_modules/
 .next/
+*.tsbuildinfo
 out/
 coverage/
 *.log

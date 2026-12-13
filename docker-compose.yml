@@ -1,6 +1,40 @@
 services:
-  # Phase 0 intentionally has no active containers. Future services are reserved.
-  foundation-placeholder:
-    image: alpine:3.20
-    profiles: ["future"]
-    command: ["sh", "-c", "echo Phase 0 has no active Docker services"]
+  smart-event-postgres-dev:
+    image: pgvector/pgvector:0.8.0-pg16
+    container_name: smart-event-postgres-dev
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-smart_event}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-local-only}
+      POSTGRES_DB: ${POSTGRES_DB:-smart_event_management}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - smart_event_postgres_dev_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-smart_event} -d ${POSTGRES_DB:-smart_event_management}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  smart-event-postgres-test:
+    image: pgvector/pgvector:0.8.0-pg16
+    container_name: smart-event-postgres-test
+    environment:
+      POSTGRES_USER: ${TEST_POSTGRES_USER:-smart_event_test}
+      POSTGRES_PASSWORD: ${TEST_POSTGRES_PASSWORD:-change-me-test-only}
+      POSTGRES_DB: ${TEST_POSTGRES_DB:-smart_event_test}
+    ports:
+      - "${TEST_POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - smart_event_postgres_test_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${TEST_POSTGRES_USER:-smart_event_test} -d ${TEST_POSTGRES_DB:-smart_event_test}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  smart_event_postgres_dev_data:
+    name: smart_event_postgres_dev_data
+  smart_event_postgres_test_data:
+    name: smart_event_postgres_test_data

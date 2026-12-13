@@ -18,5 +18,8 @@ coverage/
 *.log
 dist/
 build/
+.playwright/
+playwright-report/
+test-results/
 .DS_Store
 

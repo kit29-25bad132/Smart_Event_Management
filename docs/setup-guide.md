@@ -55,3 +55,15 @@ The JSON auth endpoints are `POST /api/auth/register` and `POST /api/auth/login`
 Run `alembic upgrade head` after pulling changes. The current head adds profile fields, saved events, feedback, user notifications, server-backed tickets and server-verified attendance. Events are publicly discoverable when published; venue listing and all administrative operations require authentication/authorization.
 
 For a local administrator, run `python -m scripts.create_admin` from `backend`. It prompts for the password without accepting it as a command-line argument and refuses to run when `ENVIRONMENT=production`.
+
+For local browser acceptance, install the project-scoped Playwright dependency and use the installed Google Chrome channel:
+
+```powershell
+cd frontend
+npm ci
+$env:E2E_ADMIN_EMAIL = "e2e-admin@integration.example.com"
+$env:E2E_ADMIN_PASSWORD = "<isolated-local-admin-password>"
+npx playwright test
+```
+
+The suite uses an isolated, uniquely named test user and event records, stubs the client Turnstile widget with Cloudflare's documented test token, and still exercises the real backend verification path. Screenshots, traces, videos and the HTML report are written under `%TEMP%\smart-event-management-playwright` by default; set `E2E_ARTIFACT_DIR` to choose another ignored output directory.

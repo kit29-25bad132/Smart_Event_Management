@@ -41,9 +41,7 @@ export default function AuthForm({ isNew = false }: { isNew?: boolean }) {
     if (!token) return setFormError("Please complete the human verification.");
     setBusy(true);
     try {
-      const v = await fetch("/verify-captcha", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) }).then((r) => r.json());
-      if (!v.ok) throw new Error("Human verification failed. Please try again.");
-      if (isNew) await signUp(f.email, pw); else await login(f.email, pw, remember);
+      if (isNew) await signUp(f.email, pw, token); else await login(f.email, pw, token, remember);
       setFails(0);
       router.replace("/dashboard");
     } catch (err) {

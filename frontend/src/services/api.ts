@@ -48,17 +48,17 @@ export async function cancelRegistration(eventId: string): Promise<void> {
   const i = regs.findIndex((r) => r.event.id === eventId);
   if (i >= 0) { regs[i].event.registered!--; regs.splice(i, 1); }
 }
-async function auth(path: string, email: string, password: string, remember = true) {
+async function auth(path: string, email: string, password: string, turnstileToken: string, remember = true) {
   if (MOCK) { (remember ? localStorage : sessionStorage).setItem("token", "sample"); return; }
-  const r = await http<{ access_token: string }>(path, "POST", { email, password });
+  const r = await http<{ access_token: string }>(path, "POST", { email, password, turnstile_token: turnstileToken });
   localStorage.removeItem("token"); sessionStorage.removeItem("token");
   (remember ? localStorage : sessionStorage).setItem("token", r.access_token);
 }
-export const login = (email: string, password: string, remember = true) => auth("/api/auth/login", email, password, remember);
-export const signUp = async (email: string, password: string) => {
+export const login = (email: string, password: string, turnstileToken: string, remember = true) => auth("/api/auth/login", email, password, turnstileToken, remember);
+export const signUp = async (email: string, password: string, turnstileToken: string) => {
   if (MOCK) { localStorage.setItem("token", "sample"); return; }
-  await http("/api/auth/register", "POST", { email, password });
-  await auth("/api/auth/login", email, password);
+  await http("/api/auth/register", "POST", { email, password, turnstile_token: turnstileToken });
+  await auth("/api/auth/login", email, password, turnstileToken);
 };
 
 async function runChat(message: string): Promise<ChatReply> {

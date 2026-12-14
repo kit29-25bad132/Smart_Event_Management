@@ -14,7 +14,9 @@ async function http<T>(path: string, method = "GET", body?: unknown): Promise<T>
   });
   if (res.status === 401 && token() && !path.startsWith("/api/auth/")) {
     localStorage.removeItem("token"); sessionStorage.removeItem("token");
-    window.location.href = `/login?expired=1&next=${encodeURIComponent(window.location.pathname)}`;
+    if (!window.location.pathname.startsWith("/login")) {
+      window.location.replace(`/login?expired=1&next=${encodeURIComponent(window.location.pathname)}`);
+    }
   }
   if (!res.ok) {
     const err = await res.json().catch(() => null);

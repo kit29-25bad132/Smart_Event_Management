@@ -23,7 +23,15 @@ export default function AuthForm({ isNew = false }: { isNew?: boolean }) {
   const [lockUntil, setLockUntil] = useState(0);
   const score = rules.filter(([r]) => r.test(pw)).length;
 
-  useEffect(() => { if (localStorage.getItem("token") ?? sessionStorage.getItem("token")) { router.replace("/dashboard"); return; } if (window.location.search.includes("expired=1")) setFormError("Your session expired. Please log in again."); }, []);
+  useEffect(() => {
+    if (window.location.search.includes("expired=1")) {
+      localStorage.removeItem("token");
+      sessionStorage.removeItem("token");
+      setFormError("Your session expired. Please log in again.");
+      return;
+    }
+    if (localStorage.getItem("token") ?? sessionStorage.getItem("token")) router.replace("/dashboard");
+  }, [router]);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();

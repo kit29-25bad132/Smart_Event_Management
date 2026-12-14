@@ -23,7 +23,15 @@ export default function AuthForm({ isNew = false }: { isNew?: boolean }) {
   const [lockUntil, setLockUntil] = useState(0);
   const score = rules.filter(([r]) => r.test(pw)).length;
 
-  useEffect(() => { if (localStorage.getItem("token") ?? sessionStorage.getItem("token")) { router.replace("/dashboard"); return; } if (window.location.search.includes("expired=1")) setFormError("Your session expired. Please log in again."); }, []);
+  useEffect(() => {
+    if (window.location.search.includes("expired=1")) {
+      localStorage.removeItem("token");
+      sessionStorage.removeItem("token");
+      setFormError("Your session expired. Please log in again.");
+      return;
+    }
+    if (localStorage.getItem("token") ?? sessionStorage.getItem("token")) router.replace("/dashboard");
+  }, [router]);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -41,9 +49,7 @@ export default function AuthForm({ isNew = false }: { isNew?: boolean }) {
     if (!token) return setFormError("Please complete the human verification.");
     setBusy(true);
     try {
-      const v = await fetch("/verify-captcha", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) }).then((r) => r.json());
-      if (!v.ok) throw new Error("Human verification failed. Please try again.");
-      if (isNew) await signUp(f.email, pw); else await login(f.email, pw, remember);
+      if (isNew) await signUp(f.email, pw, token); else await login(f.email, pw, token, remember);
       setFails(0);
       router.replace("/dashboard");
     } catch (err) {

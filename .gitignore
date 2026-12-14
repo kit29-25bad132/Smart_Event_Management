@@ -12,10 +12,14 @@ venv/
 .ruff_cache/
 node_modules/
 .next/
+*.tsbuildinfo
 out/
 coverage/
 *.log
 dist/
 build/
+.playwright/
+playwright-report/
+test-results/
 .DS_Store
 

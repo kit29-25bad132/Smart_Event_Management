@@ -1,4 +1,6 @@
 
+from datetime import datetime, timezone
+
 from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -10,6 +12,7 @@ from app.models import (
     Registration,
     RegistrationStatus,
 )
+from app.services.application_service import notify
 
 
 def _payload(data) -> dict:
@@ -209,6 +212,16 @@ def update(db: Session, event_id, data):
         for field, value in changes.items():
             setattr(event, field, value)
 
+        if {"title", "venue_id", "starts_at", "ends_at"} & changes.keys():
+            registrants = db.scalars(
+                select(Registration.user_id).where(
+                    Registration.event_id == event.id,
+                    Registration.status == RegistrationStatus.ACTIVE,
+                )
+            ).all()
+            for user_id in registrants:
+                notify(db, user_id, "changed", f"Event update: {event.title} has changed. Please review the latest schedule and venue.", f"/events/{event.id}")
+
         db.commit()
         db.refresh(event)
         return event
@@ -231,6 +244,17 @@ def cancel(db: Session, event_id):
         )
 
     try:
+        active = db.scalars(
+            select(Registration).where(
+                Registration.event_id == event.id,
+                Registration.status == RegistrationStatus.ACTIVE,
+            )
+        ).all()
+        now = datetime.now(timezone.utc)
+        for registration in active:
+            registration.status = RegistrationStatus.CANCELLED
+            registration.cancelled_at = now
+            notify(db, registration.user_id, "cancelled", f"Event cancelled: {event.title}. Your registration and ticket are no longer valid.", "/registrations")
         event.status = EventStatus.CANCELLED
         db.commit()
         db.refresh(event)

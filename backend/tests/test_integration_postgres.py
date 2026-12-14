@@ -184,8 +184,9 @@ def test_expired_token_is_rejected(client):
 def test_profile_update_and_duplicate_email_conflict(client):
     first, first_email = _register(client); second, second_email = _register(client)
     headers = {"Authorization": f"Bearer {first['access_token']}"}
-    updated = client.patch("/api/users/me", headers=headers, json={"email": f"updated-{uuid4().hex}@example.com"})
+    updated = client.patch("/api/users/me", headers=headers, json={"email": f"updated-{uuid4().hex}@example.com", "full_name": "Persistent User", "phone": "9876543210"})
     assert updated.status_code == 200 and updated.json()["email"].startswith("updated-")
+    assert updated.json()["full_name"] == "Persistent User" and updated.json()["phone"] == "9876543210"
     conflict = client.patch("/api/users/me", headers=headers, json={"email": second_email})
     assert conflict.status_code == 409
 
@@ -286,6 +287,50 @@ def test_event_capacity_cannot_be_reduced_below_active_registrations(
 
     assert accepted.status_code == 200
     assert accepted.json()["capacity"] == 1
+
+def test_saved_feedback_notifications_and_ticket_attendance_contract(client, db_session):
+    admin = _admin(db_session)
+    admin_token = client.post("/api/auth/login", json={"email": admin.email, "password": "AdminPass123!"}).json()["access_token"]
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+    event = _event(client, admin_token, _venue(client, admin_token)["id"])
+    user, _ = _register(client)
+    headers = {"Authorization": f"Bearer {user['access_token']}"}
+
+    saved = client.post(f"/api/saved-events/{event['id']}", headers=headers)
+    duplicate_saved = client.post(f"/api/saved-events/{event['id']}", headers=headers)
+    assert saved.status_code == 201 and duplicate_saved.status_code == 201
+    assert saved.json()["id"] == duplicate_saved.json()["id"]
+
+    assert client.post("/api/feedback", headers=headers, json={"event_id": event["id"], "overall_rating": 5, "organization_rating": 5, "venue_rating": 5, "comment": "too early"}).status_code == 403
+    assert client.post(f"/api/events/{event['id']}/register", headers=headers).status_code == 201
+    assert client.post(f"/api/events/{event['id']}/register", headers=headers).status_code == 409
+    ticket = client.get("/api/tickets/me", headers=headers)
+    assert ticket.status_code == 200 and ticket.json()[0]["public_code"].startswith("SE-")
+
+    notes = client.get("/api/notifications", headers=headers)
+    assert notes.status_code == 200 and [n["kind"] for n in notes.json()].count("registered") == 1
+    feedback = client.post("/api/feedback", headers=headers, json={"event_id": event["id"], "overall_rating": 5, "organization_rating": 4, "venue_rating": 5, "comment": "Great event"})
+    assert feedback.status_code == 201
+    assert client.post("/api/feedback", headers=headers, json={"event_id": event["id"], "overall_rating": 5, "organization_rating": 4, "venue_rating": 5, "comment": "Duplicate"}).status_code == 409
+    assert client.post(f"/api/tickets/{ticket.json()[0]['public_code']}/check-in", headers=headers).status_code == 403
+    assert client.post(f"/api/tickets/{ticket.json()[0]['public_code']}/check-in", headers=admin_headers).status_code == 200
+    assert client.post(f"/api/tickets/{ticket.json()[0]['public_code']}/check-in", headers=admin_headers).status_code == 409
+
+def test_event_cancellation_notifies_users_and_invalidates_tickets(client, db_session):
+    admin = _admin(db_session)
+    admin_token = client.post("/api/auth/login", json={"email": admin.email, "password": "AdminPass123!"}).json()["access_token"]
+    event = _event(client, admin_token, _venue(client, admin_token)["id"], start_offset_days=1)
+    user, _ = _register(client)
+    headers = {"Authorization": f"Bearer {user['access_token']}"}
+    assert client.post(f"/api/events/{event['id']}/register", headers=headers).status_code == 201
+    ticket = client.get("/api/tickets/me", headers=headers).json()[0]["public_code"]
+    assert client.patch(f"/api/events/{event['id']}", headers={"Authorization": f"Bearer {admin_token}"}, json={"title": "Updated cancellation event"}).status_code == 200
+    changed_notes = client.get("/api/notifications", headers=headers).json()
+    assert any(n["kind"] == "changed" for n in changed_notes)
+    assert client.post(f"/api/events/{event['id']}/cancel", headers={"Authorization": f"Bearer {admin_token}"}).status_code == 200
+    assert client.post(f"/api/tickets/{ticket}/check-in", headers={"Authorization": f"Bearer {admin_token}"}).status_code == 404
+    notes = client.get("/api/notifications", headers=headers).json()
+    assert any(n["kind"] == "cancelled" and "no longer valid" in n["text"] for n in notes)
 
 def test_transaction_rollback_isolation(client):
     _, email = _register(client)
@@ -410,3 +455,69 @@ def test_agent_creates_searches_and_retrieves_published_event(client, db_session
     details = client.post("/api/agent/chat", headers=headers, json={"message": f"Show {event['id']}"})
     assert details.status_code == 200
     assert details.json()["tool_results"] == [event]
+
+
+def test_knowledge_ingestion_versions_and_soft_deletion(db_session):
+    from app.rag.service import (
+        answer_question,
+        deactivate_document,
+        ingest_document,
+    )
+
+    admin = _admin(db_session)
+
+    class FixedEmbedder:
+        def embed_documents(self, texts):
+            return [[1.0] + [0.0] * 1535 for _ in texts]
+
+        def embed_query(self, text):
+            return [1.0] + [0.0] * 1535
+
+    source = f"test-policy-{uuid4().hex}"
+    first = ingest_document(
+        db_session,
+        admin,
+        source=source,
+        title="Test Policy",
+        mime_type="text/plain",
+        content="Version one policy.",
+        embedder=FixedEmbedder(),
+    )
+    second = ingest_document(
+        db_session,
+        admin,
+        source=source,
+        title="Test Policy",
+        mime_type="text/plain",
+        content="Version two policy.",
+        embedder=FixedEmbedder(),
+    )
+    assert first.version == 1
+    assert second.version == 2
+    assert first.is_active is False
+    assert second.is_active is True
+
+    class FixedGenerator:
+        def generate(self, question, evidence):
+            assert evidence[0]["text"] == "Version two policy."
+            return "Version two policy [S1]."
+
+    answer = answer_question(
+        db_session,
+        "What is the policy?",
+        embedder=FixedEmbedder(),
+        generator=FixedGenerator(),
+        minimum_similarity=0.5,
+    )
+    assert answer["insufficient_evidence"] is False
+    assert answer["citations"][0]["version"] == 2
+
+    deactivate_document(db_session, second.id)
+    removed = answer_question(
+        db_session,
+        "What is the policy?",
+        embedder=FixedEmbedder(),
+        generator=FixedGenerator(),
+        minimum_similarity=0.5,
+    )
+    assert removed["insufficient_evidence"] is True

@@ -22,6 +22,9 @@ def update_profile(data: UserUpdate, user=Depends(get_current_user), db: Session
         if existing: raise HTTPException(409, "Email is already registered")
         user.email = normalized
     if data.password is not None: user.password_hash = hash_password(data.password)
+    if data.full_name is not None: user.full_name = data.full_name.strip() or None
+    if data.phone is not None: user.phone = data.phone.strip() or None
+    if data.avatar_url is not None: user.avatar_url = data.avatar_url
     try:
         db.commit()
     except IntegrityError as exc:

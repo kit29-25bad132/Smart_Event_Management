@@ -1,0 +1,153 @@
+import mimetypes
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.core.dependencies import get_current_user, require_admin
+from app.db.session import get_db
+from app.models import User
+from app.rag.chunking import DocumentParseError, extract_text
+from app.rag.providers import (
+    ChatCompletionsAnswerGenerator,
+    OpenAIEmbeddingProvider,
+    RagProviderError,
+)
+from app.rag.service import (
+    answer_question,
+    deactivate_document,
+    ingest_document,
+)
+from app.schemas.knowledge import (
+    KnowledgeAnswer,
+    KnowledgeDocumentOut,
+    KnowledgeQuestion,
+)
+
+
+router = APIRouter(prefix="/api/rag", tags=["knowledge"])
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+
+
+def _embedding_provider() -> OpenAIEmbeddingProvider:
+    key = get_settings().rag_openai_api_key
+    if not key:
+        raise HTTPException(
+            503,
+            "The knowledge embedding provider is not configured",
+        )
+    return OpenAIEmbeddingProvider(key.get_secret_value())
+
+
+def _answer_generator() -> ChatCompletionsAnswerGenerator | None:
+    settings = get_settings()
+    if not settings.agent_model_endpoint or not settings.agent_model:
+        return None
+    key = settings.agent_model_api_key
+    return ChatCompletionsAnswerGenerator(
+        str(settings.agent_model_endpoint),
+        settings.agent_model,
+        key.get_secret_value() if key else None,
+    )
+
+
+@router.post(
+    "/documents",
+    response_model=KnowledgeDocumentOut,
+    status_code=201,
+)
+async def upload_document(
+    file: Annotated[UploadFile, File()],
+    source: Annotated[str, Form(min_length=1, max_length=500)],
+    title: Annotated[str | None, Form(max_length=200)] = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    require_admin(user)
+    if not file.filename:
+        raise HTTPException(422, "A document filename is required")
+    try:
+        payload = await file.read(MAX_UPLOAD_BYTES + 1)
+    finally:
+        await file.close()
+    if len(payload) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "Document exceeds the 5 MiB upload limit")
+    if not source.strip():
+        raise HTTPException(422, "A document source is required")
+
+    try:
+        content = extract_text(file.filename, payload)
+    except DocumentParseError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+    clean_title = (title or "").strip() or file.filename
+    if len(clean_title) > 200:
+        raise HTTPException(422, "Document title must be at most 200 characters")
+
+    try:
+        document = ingest_document(
+            db,
+            user,
+            source=source.strip(),
+            title=clean_title,
+            mime_type=(
+                file.content_type
+                or mimetypes.guess_type(file.filename)[0]
+                or "application/octet-stream"
+            ),
+            content=content,
+            embedder=_embedding_provider(),
+        )
+    except RagProviderError as exc:
+        raise HTTPException(503, "The knowledge embedding provider failed") from exc
+
+    return KnowledgeDocumentOut(
+        id=document.id,
+        source=document.source,
+        title=document.title,
+        version=document.version,
+        status=document.status,
+        chunk_count=len(document.chunks),
+    )
+
+
+@router.delete(
+    "/documents/{document_id}",
+    response_model=KnowledgeDocumentOut,
+)
+def remove_document(
+    document_id: UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    require_admin(user)
+    document = deactivate_document(db, document_id)
+    return KnowledgeDocumentOut(
+        id=document.id,
+        source=document.source,
+        title=document.title,
+        version=document.version,
+        status=document.status,
+        chunk_count=len(document.chunks),
+    )
+
+
+@router.post("/ask", response_model=KnowledgeAnswer)
+def ask_knowledge(
+    request: KnowledgeQuestion,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        result = answer_question(
+            db,
+            request.question,
+            embedder=_embedding_provider(),
+            generator=_answer_generator(),
+            minimum_similarity=get_settings().rag_min_similarity,
+        )
+    except RagProviderError as exc:
+        raise HTTPException(503, "The knowledge assistant provider failed") from exc
+    return KnowledgeAnswer(**result)

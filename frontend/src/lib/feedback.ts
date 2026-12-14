@@ -13,7 +13,7 @@
 //     venue_rating, comment, created_at, reply? }
 // Until those routes exist (404/405/501 or no server address), feedback is kept on this device instead.
 import { getProfile } from "@/lib/local";
-import { addReview, deleteReview, replyTo, reviews } from "@/lib/reviews";
+import { addReview, deleteReview, replyTo, reviews, reviewsFor } from "@/lib/reviews";
 import { getEvents, getMe } from "@/services/api";
 
 export type Feedback = { id: string; eventId: string; eventTitle: string; userName: string; userEmail: string; overall: number; organization: number; venue: number; comment: string; createdAt: string; reply?: { text: string; at: string } };
@@ -21,6 +21,7 @@ export type FeedbackInput = { eventId: string; eventTitle: string; overall: numb
 export type Saved = { feedback: Feedback; where: "server" | "device" };
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
+const MOCK = process.env.NEXT_PUBLIC_USE_MOCKS === "true";
 const token = () => (typeof window === "undefined" ? null : localStorage.getItem("token") ?? sessionStorage.getItem("token"));
 
 class Unavailable extends Error {}
@@ -79,10 +80,20 @@ export async function listMyFeedback(): Promise<Feedback[]> {
     const [rows, titles] = await Promise.all([call<Record<string, unknown>[]>("/api/feedback/me"), titleMap()]);
     return rows.map((r) => fromApi(r, titles));
   } catch (e) {
-    if (!(e instanceof Unavailable)) throw e;
+    if (!(e instanceof Unavailable) || !MOCK) throw e;
   }
   const me = await whoAmI();
   return reviews().filter((r) => (r.userEmail ? r.userEmail === me.email : r.author === me.name)).map(fromLocal);
+}
+
+export async function listEventFeedback(eventId: string): Promise<Feedback[]> {
+  try {
+    const [rows, titles] = await Promise.all([call<Record<string, unknown>[]>(`/api/events/${encodeURIComponent(eventId)}/feedback`), titleMap()]);
+    return rows.map((r) => fromApi(r, titles));
+  } catch (e) {
+    if (!(e instanceof Unavailable) || !MOCK) throw e;
+  }
+  return reviewsFor(eventId).map(fromLocal);
 }
 
 export async function submitFeedback(input: FeedbackInput): Promise<Saved> {
@@ -95,7 +106,7 @@ export async function submitFeedback(input: FeedbackInput): Promise<Saved> {
     const base = { event_id: input.eventId, event_title: input.eventTitle, user_name: me.name, user_email: me.email, overall_rating: input.overall, organization_rating: input.organization, venue_rating: input.venue, comment, created_at: new Date().toISOString() };
     return { feedback: fromApi({ ...base, ...row }, {}), where: "server" };
   } catch (e) {
-    if (!(e instanceof Unavailable)) throw e;
+    if (!(e instanceof Unavailable) || !MOCK) throw e;
   }
   const me = await whoAmI();
   addReview({ eventId: input.eventId, eventTitle: input.eventTitle, author: me.name, userEmail: me.email, rating: input.overall, organization: input.organization, venue: input.venue, text: comment });
@@ -108,16 +119,16 @@ export async function listAllFeedback(): Promise<Feedback[]> {
     const [rows, titles] = await Promise.all([call<Record<string, unknown>[]>("/api/feedback"), titleMap()]);
     return rows.map((r) => fromApi(r, titles));
   } catch (e) {
-    if (!(e instanceof Unavailable)) throw e;
+    if (!(e instanceof Unavailable) || !MOCK) throw e;
   }
   return reviews().map(fromLocal);
 }
 
 export async function replyToFeedback(id: string, text: string): Promise<void> {
-  try { await call("/api/feedback/" + encodeURIComponent(id), "PATCH", { reply: text.trim() }); return; } catch (e) { if (!(e instanceof Unavailable)) throw e; }
+  try { await call("/api/feedback/" + encodeURIComponent(id), "PATCH", { reply: text.trim() }); return; } catch (e) { if (!(e instanceof Unavailable) || !MOCK) throw e; }
   replyTo(id, text);
 }
 export async function removeFeedback(id: string): Promise<void> {
-  try { await call("/api/feedback/" + encodeURIComponent(id), "DELETE"); return; } catch (e) { if (!(e instanceof Unavailable)) throw e; }
+  try { await call("/api/feedback/" + encodeURIComponent(id), "DELETE"); return; } catch (e) { if (!(e instanceof Unavailable) || !MOCK) throw e; }
   deleteReview(id);
 }

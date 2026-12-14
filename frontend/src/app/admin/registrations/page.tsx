@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { attendance } from "@/lib/ticket";
-import { AdminReg, getEvents, getRegistrations } from "@/services/api";
+import { AdminReg, getEventTickets, getEvents, getRegistrations } from "@/services/api";
 import type { EventItem } from "@/lib/mocks";
 
 const cell = (v: string) => `"${(/^[=+\-@]/.test(v) ? "'" + v : v).replace(/"/g, '""')}"`;
@@ -10,10 +9,10 @@ export default function Registrations() {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [id, setId] = useState("");
   const [regs, setRegs] = useState<AdminReg[]>([]);
-  const [att, setAtt] = useState<Record<string, unknown>>({});
+  const [att, setAtt] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState("");
-  useEffect(() => { setAtt(attendance()); getEvents().then((l) => { setEvents(l); setId(l[0]?.id ?? ""); }).catch((e) => setMsg(e.message)); }, []);
-  useEffect(() => { if (id) getRegistrations(id).then(setRegs).catch((e) => setMsg(e.message)); }, [id]);
+  useEffect(() => { getEvents().then((l) => { setEvents(l); setId(l[0]?.id ?? ""); }).catch((e) => setMsg(e.message)); }, []);
+  useEffect(() => { if (id) Promise.all([getRegistrations(id), getEventTickets(id)]).then(([rows, tickets]) => { setRegs(rows); setAtt(Object.fromEntries(tickets.filter((t) => t.checked_in_at).map((t) => [t.registration_id, t.checked_in_at!] ))); }).catch((e) => setMsg(e.message)); }, [id]);
 
   const live = regs.filter((r) => r.status.toLowerCase() !== "cancelled");
   const here = live.filter((r) => att[r.id]).length;

@@ -6,6 +6,7 @@ import { categoryOf, styleOf } from "@/lib/categories";
 import { priceFrom } from "@/lib/pricing";
 import { savedIds } from "@/components/EventPass";
 import type { EventItem } from "@/lib/mocks";
+import { getSavedEventIds, removeSavedEvent, saveEvent } from "@/services/api";
 
 export default function EventCard({ event, onSave }: { event: EventItem; onSave?: () => void }) {
   const { t } = useT();
@@ -15,9 +16,10 @@ export default function EventCard({ event, onSave }: { event: EventItem; onSave?
   const taken = event.registered;
   const full = taken !== undefined && taken >= event.capacity;
   const [saved, setSaved] = useState(false);
-  useEffect(() => setSaved(savedIds().includes(event.id)), [event.id]);
-  function toggle() {
+  useEffect(() => { getSavedEventIds().then((ids) => { localStorage.setItem("saved", JSON.stringify(ids)); setSaved(ids.includes(event.id)); }).catch(() => setSaved(savedIds().includes(event.id))); }, [event.id]);
+  async function toggle() {
     const rest = savedIds().filter((i) => i !== event.id);
+    if (saved) await removeSavedEvent(event.id); else await saveEvent(event.id);
     localStorage.setItem("saved", JSON.stringify(saved ? rest : [...rest, event.id]));
     setSaved(!saved);
     onSave?.();

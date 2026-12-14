@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { savedIds } from "@/components/EventPass";
 import { useT } from "@/lib/i18n";
 import { getProfile, saveProfile } from "@/lib/local";
-import { getEvents, getMe, updateProfile } from "@/services/api";
+import { getEvents, getMe, getSavedEventIds, removeSavedEvent, updateProfile } from "@/services/api";
 import type { EventItem } from "@/lib/mocks";
 
 export default function Profile() {
@@ -25,8 +25,10 @@ export default function Profile() {
     const p = getProfile();
     setName(p.name ?? ""); setPhone(p.phone ?? ""); setAvatar(p.avatar ?? "");
     setTheme(localStorage.getItem("theme") === "dark" ? "dark" : "light");
-    getMe().then(setMe).catch((e) => setMsg([e.message, false]));
-    getEvents().then((l) => { const ids = savedIds(); setSaved(l.filter((e) => ids.includes(e.id))); }).catch(() => {});
+    getMe().then((m) => {
+      setMe(m); setName(m.full_name ?? p.name ?? ""); setPhone(m.phone ?? p.phone ?? ""); setAvatar(m.avatar_url ?? p.avatar ?? "");
+    }).catch((e) => setMsg([e.message, false]));
+    Promise.all([getEvents(), getSavedEventIds()]).then(([l, ids]) => { localStorage.setItem("saved", JSON.stringify(ids)); setSaved(l.filter((e) => ids.includes(e.id))); }).catch(() => {});
   }, []);
 
   function pickPhoto(e: React.ChangeEvent<HTMLInputElement>) {
@@ -39,19 +41,23 @@ export default function Profile() {
       const s = Math.min(img.width, img.height);
       c.getContext("2d")?.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 160, 160);
       const url = c.toDataURL("image/jpeg", 0.8);
-      setAvatar(url); saveProfile({ avatar: url }); setMsg(["Photo updated.", true]);
+      setAvatar(url); saveProfile({ avatar: url }); updateProfile({ avatar_url: url }).then(() => setMsg(["Photo updated.", true])).catch((e) => setMsg([e.message, false]));
     };
     img.src = URL.createObjectURL(file);
   }
 
   async function saveDetails(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const email = String(new FormData(e.currentTarget).get("email")).trim();
-    if (phone && !/^\+?[\d\s-]{7,15}$/.test(phone)) return setMsg(["Enter a valid phone number.", false]);
+    const form = new FormData(e.currentTarget);
+    const email = String(form.get("email") ?? "").trim();
+    const fullName = String(form.get("full_name") ?? name).trim();
+    const phoneValue = String(form.get("phone") ?? phone).trim();
+    if (phoneValue && !/^\+?[\d\s-]{7,15}$/.test(phoneValue)) return setMsg(["Enter a valid phone number.", false]);
     if (!/^\S+@\S+\.\S+$/.test(email)) return setMsg(["Enter a valid email address.", false]);
     try {
-      if (email !== me.email) { await updateProfile({ email }); setMe({ ...me, email }); }
-      saveProfile({ name: name.trim(), phone: phone.trim() });
+      await updateProfile({ email, full_name: fullName, phone: phoneValue, avatar_url: avatar });
+      setName(fullName); setPhone(phoneValue); setMe({ ...me, email });
+      saveProfile({ name: fullName, phone: phoneValue });
       setMsg(["Profile saved.", true]);
     } catch (err) { setMsg([(err as Error).message, false]); }
   }
@@ -71,9 +77,12 @@ export default function Profile() {
     setTheme(v); localStorage.setItem("theme", v);
     document.documentElement.classList.toggle("dark", v === "dark");
   }
-  function removeSaved(id: string) {
-    localStorage.setItem("saved", JSON.stringify(savedIds().filter((i) => i !== id)));
-    setSaved(saved.filter((e) => e.id !== id));
+  async function removeSaved(id: string) {
+    try {
+      await removeSavedEvent(id);
+      const next = savedIds().filter((i) => i !== id);
+      localStorage.setItem("saved", JSON.stringify(next)); setSaved(saved.filter((e) => e.id !== id));
+    } catch (e) { setMsg([(e as Error).message, false]); }
   }
   function logout() {
     localStorage.removeItem("token"); sessionStorage.removeItem("token");
@@ -96,10 +105,10 @@ export default function Profile() {
       <div className="grid gap-4 md:grid-cols-2">
         <form onSubmit={saveDetails} className="card space-y-3">
           <h2 className="section-title">Personal details</h2>
-          <label className="block">Full name<input className="field" value={name} onChange={(e) => setName(e.target.value)} /></label>
+          <label className="block">Full name<input className="field" name="full_name" value={name} onChange={(e) => setName(e.target.value)} /></label>
           <label className="block">Email<input className="field" name="email" type="email" key={me.email} defaultValue={me.email} /></label>
-          <label className="block">Phone number<input className="field" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" /></label>
-          <p className="text-xs opacity-60">Name, phone and photo are saved on this device only. The email is saved to your account.</p>
+          <label className="block">Phone number<input className="field" name="phone" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" /></label>
+          <p className="text-xs opacity-60">Your name, phone, photo and email are saved to your SmartEvent account.</p>
           <button className="btn">Save changes</button>
           <p role="status" className={msg[1] ? "text-teal-brand" : "text-coral"}>{msg[0]}</p>
         </form>

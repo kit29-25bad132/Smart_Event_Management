@@ -1,3 +1,4 @@
+
 import mimetypes
 from typing import Annotated
 from uuid import UUID
@@ -10,11 +11,11 @@ from app.core.dependencies import get_current_user, require_admin
 from app.db.session import get_db
 from app.models import User
 from app.rag.chunking import DocumentParseError, extract_text
-from app.rag.providers import (
-    ChatCompletionsAnswerGenerator,
-    OpenAIEmbeddingProvider,
-    RagProviderError,
+from app.rag.dependencies import (
+    get_answer_generator,
+    get_embedding_provider,
 )
+from app.rag.providers import RagProviderError
 from app.rag.service import (
     answer_question,
     deactivate_document,
@@ -26,31 +27,8 @@ from app.schemas.knowledge import (
     KnowledgeQuestion,
 )
 
-
 router = APIRouter(prefix="/api/rag", tags=["knowledge"])
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
-
-
-def _embedding_provider() -> OpenAIEmbeddingProvider:
-    key = get_settings().rag_openai_api_key
-    if not key:
-        raise HTTPException(
-            503,
-            "The knowledge embedding provider is not configured",
-        )
-    return OpenAIEmbeddingProvider(key.get_secret_value())
-
-
-def _answer_generator() -> ChatCompletionsAnswerGenerator | None:
-    settings = get_settings()
-    if not settings.agent_model_endpoint or not settings.agent_model:
-        return None
-    key = settings.agent_model_api_key
-    return ChatCompletionsAnswerGenerator(
-        str(settings.agent_model_endpoint),
-        settings.agent_model,
-        key.get_secret_value() if key else None,
-    )
 
 
 @router.post(
@@ -66,14 +44,18 @@ async def upload_document(
     db: Session = Depends(get_db),
 ):
     require_admin(user)
+
     if not file.filename:
         raise HTTPException(422, "A document filename is required")
+
     try:
         payload = await file.read(MAX_UPLOAD_BYTES + 1)
     finally:
         await file.close()
+
     if len(payload) > MAX_UPLOAD_BYTES:
         raise HTTPException(413, "Document exceeds the 5 MiB upload limit")
+
     if not source.strip():
         raise HTTPException(422, "A document source is required")
 
@@ -98,10 +80,13 @@ async def upload_document(
                 or "application/octet-stream"
             ),
             content=content,
-            embedder=_embedding_provider(),
+            embedder=get_embedding_provider(),
         )
     except RagProviderError as exc:
-        raise HTTPException(503, "The knowledge embedding provider failed") from exc
+        raise HTTPException(
+            503,
+            "The knowledge embedding provider failed",
+        ) from exc
 
     return KnowledgeDocumentOut(
         id=document.id,
@@ -123,7 +108,9 @@ def remove_document(
     db: Session = Depends(get_db),
 ):
     require_admin(user)
+
     document = deactivate_document(db, document_id)
+
     return KnowledgeDocumentOut(
         id=document.id,
         source=document.source,
@@ -144,10 +131,14 @@ def ask_knowledge(
         result = answer_question(
             db,
             request.question,
-            embedder=_embedding_provider(),
-            generator=_answer_generator(),
+            embedder=get_embedding_provider(),
+            generator=get_answer_generator(),
             minimum_similarity=get_settings().rag_min_similarity,
         )
     except RagProviderError as exc:
-        raise HTTPException(503, "The knowledge assistant provider failed") from exc
+        raise HTTPException(
+            503,
+            "The knowledge assistant provider failed",
+        ) from exc
+
     return KnowledgeAnswer(**result)

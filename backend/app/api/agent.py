@@ -7,6 +7,9 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.orm import Session
 
 from app.agent.graph import run_agent
+from app.agent.graph import run_agent
+from app.agent.rag_tools import POLICY_TOOL
+from app.agent.model import ChatCompletionsSelector
 from app.agent.model import ChatCompletionsSelector
 from app.core.config import get_settings
 from app.core.dependencies import get_current_user, require_admin
@@ -97,12 +100,13 @@ def chat(
         selector = get_selector()
 
     state = run_agent(
-        data.message,
-        user,
-        db,
-        selector,
-        allow_create=data.allow_create,
-    )
+    data.message,
+    user,
+    db,
+    selector,
+    allow_create=data.allow_create,
+    policy_tool=POLICY_TOOL,
+)
 
     return AgentResponse(
         intent=state["intent"],

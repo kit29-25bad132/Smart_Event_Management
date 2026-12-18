@@ -333,3 +333,27 @@ test.describe("Smart Event Management browser acceptance", () => {
     await api.dispose();
   });
 });
+
+test('assistant histories are isolated between accounts in the same browser', async ({ page, request }) => {
+  const suffix = Date.now();
+  const tokens: string[] = [];
+  for (const name of ['first', 'second']) {
+    const response = await request.post(`${API}/api/auth/register`, { data: { email: `history-${name}-${suffix}@integration.example.com`, password: 'HistoryPass123!', turnstile_token: TURNSTILE_TEST_TOKEN } });
+    expect(response.status()).toBe(201);
+    tokens.push((await response.json()).access_token);
+  }
+  await page.goto('/');
+  await page.evaluate((token) => localStorage.setItem('token', token), tokens[0]);
+  await page.goto('/ai-assistant');
+  await page.route('**/api/agent/chat', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ intent: null, tool_results: [], final_response: 'Private first account answer' }) }));
+  await page.getByLabel('Message').fill('Private first account question');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByText('Private first account answer', { exact: true })).toBeVisible();
+  await page.evaluate((token) => localStorage.setItem('token', token), tokens[1]);
+  await page.goto('/ai-assistant');
+  await expect(page.getByText('No chats yet.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Private first account answer', { exact: true })).not.toBeVisible();
+  await page.evaluate((token) => localStorage.setItem('token', token), tokens[0]);
+  await page.goto('/ai-assistant');
+  await expect(page.getByText('Private first account answer', { exact: true })).toBeVisible();
+});

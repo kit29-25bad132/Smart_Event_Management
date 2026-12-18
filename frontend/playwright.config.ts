@@ -6,6 +6,7 @@ const artifactDir = process.env.E2E_ARTIFACT_DIR ?? path.join(os.tmpdir(), "smar
 
 export default defineConfig({
   testDir: "./e2e",
+  testIgnore: "**/phase6-live.spec.ts",
   fullyParallel: false,
   workers: 1,
   timeout: 60_000,

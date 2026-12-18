@@ -17,6 +17,16 @@ INSUFFICIENT_EVIDENCE = (
 MINIMUM_SIMILARITY = 0.65
 MAX_CHUNK_CHARS = 1200
 CHUNK_OVERLAP = 150
+LEXICAL_MINIMUM = 0.15
+
+
+def _lexical_similarity(question: str, content: str) -> float:
+    """Small lexical recall signal for paraphrases missed by vector thresholding."""
+    terms = set(re.findall(r"[a-z0-9]{3,}", question.lower()))
+    if not terms:
+        return 0.0
+    content_terms = set(re.findall(r"[a-z0-9]{3,}", content.lower()))
+    return len(terms & content_terms) / len(terms)
 
 
 def _lock_source(db: Session, source: str) -> None:
@@ -131,7 +141,7 @@ def retrieve(
     rows = db.execute(
         select(KnowledgeChunk, KnowledgeDocument, distance.label("distance"))
         .join(KnowledgeDocument, KnowledgeChunk.document_id == KnowledgeDocument.id)
-        .where(KnowledgeDocument.is_active.is_(True))
+        .where(KnowledgeDocument.is_active.is_(True), KnowledgeChunk.embedding.is_not(None))
         .order_by(distance)
         .limit(limit)
     ).all()
@@ -139,7 +149,8 @@ def retrieve(
     matches = []
     for chunk, document, cosine_distance in rows:
         similarity = 1 - float(cosine_distance)
-        if similarity < minimum_similarity:
+        lexical_similarity = _lexical_similarity(question, chunk.content)
+        if similarity < minimum_similarity and lexical_similarity < LEXICAL_MINIMUM:
             continue
         matches.append(
             {
@@ -150,9 +161,11 @@ def retrieve(
                 "chunk_index": chunk.chunk_index,
                 "content": chunk.content,
                 "similarity": similarity,
+                "lexical_similarity": lexical_similarity,
+                "ranking_score": max(similarity, lexical_similarity),
             }
         )
-    return matches
+    return sorted(matches, key=lambda item: item["ranking_score"], reverse=True)
 
 
 def answer_question(
@@ -189,7 +202,19 @@ def answer_question(
     answer = generator.generate(question, evidence)
     cited_labels = set(re.findall(r"\[S\d+\]", answer))
     allowed_labels = {f"[{label}]" for label in labels}
-    if not cited_labels or not cited_labels.issubset(allowed_labels):
+    transaction_claim = re.search(
+        r"\b(registration|booking|payment|refund)\s+(?:(?:is|was|has been)\s+)?"
+        r"(successful|confirmed|completed|processed)\b|"
+        r"\bsuccessfully\s+(registered|booked|cancelled|canceled)\b|"
+        r"\b(?:you|I)\s+(?:are|am|have)\s+(?:now\s+)?(?:registered|booked)\b",
+        answer, re.IGNORECASE,
+    )
+    insufficiency_claim = re.search(
+        r"\b(insufficient evidence|not enough information|does not provide|doesn't provide|no information about)\b",
+        answer,
+        re.IGNORECASE,
+    )
+    if transaction_claim or insufficiency_claim or not cited_labels or not cited_labels.issubset(allowed_labels):
         return {
             "answer": INSUFFICIENT_EVIDENCE,
             "citations": [],

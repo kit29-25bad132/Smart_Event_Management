@@ -6,7 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.orm import Session
 
-from app.agent.graph import run_agent
+from app.agent.graph import POLICY_RE, run_agent
+from app.agent.rag_tools import POLICY_TOOL
 from app.agent.model import ChatCompletionsSelector
 from app.core.config import get_settings
 from app.core.dependencies import get_current_user, require_admin
@@ -52,6 +53,7 @@ def get_selector() -> ChatCompletionsSelector:
         str(settings.agent_model_endpoint),
         settings.agent_model,
         key.get_secret_value() if key else None,
+        timeout=settings.agent_model_timeout_seconds,
     )
 
 
@@ -75,7 +77,7 @@ def is_cancellation_request(message: str) -> bool:
         message,
         re.IGNORECASE,
     )
-    return bool(has_cancel and has_target)
+    return bool(has_cancel and has_target and not POLICY_RE.search(message))
 
 
 @router.post("/chat", response_model=AgentResponse)
@@ -102,6 +104,7 @@ def chat(
         db,
         selector,
         allow_create=data.allow_create,
+        policy_tool=POLICY_TOOL,
     )
 
     return AgentResponse(

@@ -11,8 +11,8 @@ tools, and the Phase 5 work adds document-based policy and FAQ answers.
 | Phases 0–2 | Project foundation and core backend are implemented. |
 | Phase 3 | Agent foundation is implemented. |
 | Phase 4 | Event operations agent was merged in [PR #2](https://github.com/kit29-25bad132/Smart_Event_Management/pull/2). |
-| Phase 5 | RAG implementation is on the `soniya-phase5-rag` branch. Isolated PostgreSQL validation, approved policy documents, and team review are still needed. |
-| Phase 6 | Planned: connect RAG to agent routing. |
+| Phase 5 | Integrated document ingestion and retrieval; approved production policies remain a deployment prerequisite. |
+| Phase 6 | Pending uncommitted integration; see [validation report](docs/PHASE6_INTEGRATION_REPORT.md) for blockers and evidence. |
 
 Phase status describes implementation progress; it does not replace test
 evidence or team approval.
@@ -39,7 +39,7 @@ to the answer model as evidence.
 1. An administrator uploads an approved Markdown, TXT, HTML, or PDF document.
    The upload limit is 5 MiB.
 2. The backend extracts its text and splits it into overlapping chunks.
-3. OpenAI `text-embedding-3-small` converts each chunk into a 1,536-number
+3. Local Ollama `nomic-embed-text` converts each chunk into a 768-number
    vector representing its meaning.
 4. PostgreSQL with the `pgvector` extension stores the document, its version,
    the chunks, and their vectors. A re-upload creates a new version and stops
@@ -56,8 +56,8 @@ to the answer model as evidence.
    documents do not provide enough information.
 
 Document text is treated as untrusted evidence, not as instructions. No sample
-or invented policy documents are included. Phase 5 is not yet connected to the
-Phase 4 event assistant; that integration is planned for Phase 6.
+or invented policy documents are included. Phase 6 connects policy retrieval to the event assistant and supports bounded
+policy-plus-business requests. See [Phase 6 setup](docs/phase6-integration.md).
 
 ### Phase 5 API
 
@@ -72,11 +72,19 @@ details.
 
 ## Local backend development
 
+For a reproducible Windows setup, copy `backend/.env.example` to
+`backend/.env`, set a random `JWT_SECRET_KEY`, install the locked dependencies,
+and run `scripts/dev-up.ps1 -Migrate`. The script only starts the two project
+PostgreSQL services and optionally applies migrations; it does not delete data.
+Run `scripts/health-check.ps1` to check PostgreSQL, Ollama, backend and frontend
+ports. Start Ollama separately and install `nomic-embed-text` before ingesting
+documents.
+
 Run commands from the `backend` directory:
 
 ```powershell
 uv sync --locked --extra dev
-uv run uvicorn app.main:app --reload
+uv run uvicorn app.main:app --reload --port 8001
 ```
 
 The API documentation is available at `http://127.0.0.1:8001/docs`.
@@ -97,7 +105,7 @@ test database; **never use production or Supabase as the test database**.
 Set configuration in a local `backend/.env` file or environment variables.
 Do not commit `.env` files or share real credentials.
 
-- `RAG_OPENAI_API_KEY` — creates document and question embeddings.
+- `RAG_OLLAMA_ENDPOINT` - local Ollama embeddings endpoint (default `http://localhost:11434/api/embeddings`); install `nomic-embed-text`.
 - `AGENT_MODEL_ENDPOINT` and `AGENT_MODEL` — the existing chat-completions
   model settings used to generate answers.
 - `AGENT_MODEL_API_KEY` — optional, if the configured answer provider requires

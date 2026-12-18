@@ -468,10 +468,10 @@ def test_knowledge_ingestion_versions_and_soft_deletion(db_session):
 
     class FixedEmbedder:
         def embed_documents(self, texts):
-            return [[1.0] + [0.0] * 1535 for _ in texts]
+            return [[1.0] + [0.0] * 767 for _ in texts]
 
         def embed_query(self, text):
-            return [1.0] + [0.0] * 1535
+            return [1.0] + [0.0] * 767
 
     source = f"test-policy-{uuid4().hex}"
     first = ingest_document(
@@ -521,3 +521,23 @@ def test_knowledge_ingestion_versions_and_soft_deletion(db_session):
         minimum_similarity=0.5,
     )
     assert removed["insufficient_evidence"] is True
+
+
+def test_reembedding_preserves_legacy_vector_and_is_idempotent(db_session):
+    from app.models import KnowledgeChunk, KnowledgeDocument
+    from scripts.reembed_knowledge import reembed_document
+    from unittest.mock import Mock
+    admin = _admin(db_session)
+    doc = KnowledgeDocument(source=f"legacy-{uuid4()}", title="Legacy policy", version=1, mime_type="text/plain", content_hash="0"*64, content="Preserve this policy", uploaded_by=admin.id)
+    db_session.add(doc); db_session.flush()
+    chunk = KnowledgeChunk(document_id=doc.id, chunk_index=0, content=doc.content, legacy_embedding=[1.0]+[0.0]*1535)
+    db_session.add(chunk); db_session.commit()
+    provider = Mock()
+    provider.embed_documents.return_value = [[1.0]+[0.0]*767]
+    assert reembed_document(db_session, doc.id, provider) == 1
+    db_session.refresh(chunk)
+    assert len(chunk.legacy_embedding) == 1536
+    assert len(chunk.embedding) == 768
+    assert doc.content == "Preserve this policy" and doc.is_active
+    provider.embed_documents.return_value = []
+    assert reembed_document(db_session, doc.id, provider) == 0

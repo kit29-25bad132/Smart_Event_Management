@@ -1,5 +1,16 @@
 # Architecture
 
-The repository contains a Next.js/TypeScript frontend and a FastAPI/Pydantic backend. The browser calls the backend through `NEXT_PUBLIC_API_URL`; CORS is configured with `BACKEND_CORS_ORIGINS`.
+The application uses Next.js/TypeScript, FastAPI, PostgreSQL and pgvector.
+Authenticated API routes call business services for events, venues, registrations,
+tickets, attendance, profiles, saved events, feedback and notifications.
 
-Phase 2 implements the non-AI layers: API routes, authentication/RBAC, services, SQLAlchemy models, Alembic migrations, PostgreSQL persistence, venues, events and registrations. LangGraph orchestration, business-agent tools, RAG/pgvector runtime, product dashboard, and production observability remain planned for later phases. The detailed designs in `docs/architecture/` describe those future interfaces and must not be read as implemented runtime components.
+The bounded LangGraph assistant selects schema-validated tools. Identity comes
+from JWT authentication, never model arguments. Administrators manage events;
+participants manage their own registrations. Cancellation requires an exact
+confirmation command. RAG embeds approved documents and questions with local
+Ollama nomic-embed-text, retrieves active chunks and validates citation labels.
+A separate chat-completions provider selects tools and generates policy answers.
+Retrieved prose is never supplied to the business selector during hybrid flows.
+
+See [Phase 6 integration](phase6-integration.md) and the
+[validation report](PHASE6_INTEGRATION_REPORT.md) for current limitations.

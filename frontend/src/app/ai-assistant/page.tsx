@@ -2,14 +2,14 @@
 import { useT } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import EventCard from "@/components/EventCard";
-import { chat, getEvents } from "@/services/api";
+import { chat, getEvents, getMe } from "@/services/api";
 import type { EventItem } from "@/lib/mocks";
 
 type Step = { tool: string; status: string };
 type Msg = { id: string; me: boolean; text: string; at: number; steps?: Step[]; failed?: boolean };
 type Conv = { id: string; title: string; updated: number; msgs: Msg[] };
 
-const KEY = "chats";
+const KEY = "chats:user:";
 const SUGGESTIONS = ["Find upcoming events", "Recommend events", "Find venues near me", "How to register for an event?", "What are the ticket prices?", "How can I cancel a booking?"];
 const CONFIRM = /CONFIRM CANCEL (?:EVENT|REGISTRATION) [0-9a-fA-F-]{36}/;
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -32,6 +32,7 @@ export default function Assistant() {
   const [convs, setConvs] = useState<Conv[]>([]);
   const [activeId, setActiveId] = useState("");
   const [loaded, setLoaded] = useState(false);
+  const [historyKey, setHistoryKey] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [events, setEvents] = useState<EventItem[]>([]);
@@ -40,11 +41,18 @@ export default function Assistant() {
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    try { const saved = JSON.parse(localStorage.getItem(KEY) ?? "[]") as Conv[]; setConvs(saved); setActiveId(saved[0]?.id ?? ""); } catch { /* start empty */ }
-    setLoaded(true);
+    let cancelled = false;
+    getMe().then((user) => {
+      if (cancelled) return;
+      const key = KEY + user.email.toLowerCase();
+      setHistoryKey(key);
+      try { const saved = JSON.parse(localStorage.getItem(key) ?? "[]") as Conv[]; setConvs(saved); setActiveId(saved[0]?.id ?? ""); } catch { /* start empty */ }
+      setLoaded(true);
+    }).catch(() => { if (!cancelled) setLoaded(true); });
     getEvents().then(setEvents).catch(() => {});
+    return () => { cancelled = true; };
   }, []);
-  useEffect(() => { if (loaded) try { localStorage.setItem(KEY, JSON.stringify(convs)); } catch { /* storage full */ } }, [convs, loaded]);
+  useEffect(() => { if (loaded && historyKey) try { localStorage.setItem(historyKey, JSON.stringify(convs)); } catch { /* storage full */ } }, [convs, loaded, historyKey]);
 
   const active = convs.find((c) => c.id === activeId);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [active?.msgs.length, busy]);

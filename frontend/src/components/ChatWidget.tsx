@@ -1,12 +1,22 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { chat } from "@/services/api";
 
 export default function ChatWidget() {
   const path = usePathname();
   const [auth, setAuth] = useState(false);
-  useEffect(() => setAuth(!!(localStorage.getItem("token") ?? sessionStorage.getItem("token"))), [path]);
+  const previousToken = useRef<string | null>(null);
+  useEffect(() => {
+    const currentToken = localStorage.getItem("token") ?? sessionStorage.getItem("token");
+    if (previousToken.current !== currentToken) {
+      setMsgs([{ me: false, text: "Hi! Ask me about events or registration." }]);
+      setOpen(false);
+      setBusy(false);
+      previousToken.current = currentToken;
+    }
+    setAuth(!!currentToken);
+  }, [path]);
   const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState<{ me: boolean; text: string }[]>([{ me: false, text: "Hi! Ask me about events or registration." }]);
   const [text, setText] = useState("");
@@ -17,10 +27,11 @@ export default function ChatWidget() {
     e.preventDefault();
     const q = text.trim();
     if (!q || busy) return;
+    const requestToken = previousToken.current;
     setText(""); setBusy(true);
     setMsgs((m) => [...m, { me: true, text: q }]);
-    try { const r = await chat(q); setMsgs((m) => [...m, { me: false, text: r.reply }]); }
-    catch (err) { setMsgs((m) => [...m, { me: false, text: `${(err as Error).message}. Please log in or try again.` }]); }
+    try { const r = await chat(q); if (previousToken.current !== requestToken) return; setMsgs((m) => [...m, { me: false, text: r.reply }]); }
+    catch (err) { if (previousToken.current !== requestToken) return; setMsgs((m) => [...m, { me: false, text: `${(err as Error).message}. Please log in or try again.` }]); }
     setBusy(false);
   }
   return (

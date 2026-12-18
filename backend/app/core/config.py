@@ -13,8 +13,10 @@ class Settings(BaseSettings):
     jwt_access_token_expire_minutes: int = 30
     agent_model_endpoint: HttpUrl | None = None
     agent_model: str | None = None
+    agent_model_timeout_seconds: float = Field(default=60, ge=1, le=120)
     agent_model_api_key: SecretStr | None = None
     rag_openai_api_key: SecretStr | None = None
+    rag_ollama_endpoint: HttpUrl = "http://localhost:11434/api/embeddings"
     rag_min_similarity: float = Field(default=0.65, ge=0, le=1)
     turnstile_enabled: bool = False
     turnstile_secret_key: SecretStr | None = None

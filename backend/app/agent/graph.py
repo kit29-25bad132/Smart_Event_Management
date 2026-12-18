@@ -1,4 +1,4 @@
-
+﻿
 """Controlled multi-step event agent with validated tool execution."""
 
 import json
@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.agent.tools import TOOLS
 from app.models import User, UserRole
+from app.rag.providers import RagProviderError
 
 logger = logging.getLogger(__name__)
 
@@ -25,13 +26,15 @@ logger = logging.getLogger(__name__)
 
 EVENT_CONFIRM_RE = re.compile(
     r"^\s*CONFIRM CANCEL EVENT "
-    r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\s*$",
+    r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-"
+    r"[0-9a-f]{4}-[0-9a-f]{12})\s*$",
     re.IGNORECASE,
 )
 
 REGISTRATION_CONFIRM_RE = re.compile(
     r"^\s*CONFIRM CANCEL REGISTRATION "
-    r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\s*$",
+    r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-"
+    r"[0-9a-f]{4}-[0-9a-f]{12})\s*$",
     re.IGNORECASE,
 )
 
@@ -77,7 +80,7 @@ class ToolSelector(Protocol):
 def _is_registration_request(message: str) -> bool:
     return bool(
         re.search(
-            r"\b(register|registration|sign me up|enroll|enrol)\b",
+            r"\b(register me|register for|register participant|sign me up|enroll me|enrol me)\b",
             message,
             re.IGNORECASE,
         )
@@ -85,7 +88,7 @@ def _is_registration_request(message: str) -> bool:
 
 
 def _schemas(tool_names: list[str]) -> list[dict]:
-    """Build schemas for the requested tools."""
+    """Build schemas for existing event tools."""
 
     return [
         {
@@ -106,11 +109,11 @@ def _execute_call(
     """Validate and execute one authorised tool."""
 
     if call.name not in available:
-        return None, "That event operation is unavailable for this request."
+        return None, "That operation is unavailable for this request."
 
     schema, execute, _ = available[call.name]
 
-    # Validate LLM arguments using the tool's Pydantic schema.
+    # Validate model-supplied arguments.
     try:
         arguments = schema.model_validate(call.arguments)
 
@@ -122,11 +125,11 @@ def _execute_call(
         )
 
         return None, (
-            "Please provide valid event details "
+            "Please provide valid details "
             f"({fields or 'check the supplied values'})."
         )
 
-    # Execute the existing business service.
+    # Execute the selected business or RAG tool.
     try:
         result = execute(db, user, arguments)
         return result, None
@@ -135,17 +138,24 @@ def _execute_call(
         db.rollback()
         return None, str(exc.detail)
 
+    except RagProviderError:
+        logger.exception("RAG provider failure")
+        return None, (
+            "The knowledge service is temporarily unavailable. "
+            "Please try again later."
+        )
+
     except SQLAlchemyError:
         db.rollback()
 
         logger.exception(
-            "Event tool database failure: %s",
+            "Agent tool database failure: %s",
             call.name,
         )
 
         return None, (
-            "The event service could not verify the outcome. "
-            "Please check the event before retrying."
+            "The service could not verify the outcome. "
+            "Please check before retrying."
         )
 
 
@@ -160,8 +170,6 @@ def _confirmation_response(
     """
     Execute cancellation only when the user sends the exact
     confirmation command containing the target event UUID.
-
-    The confirmation command itself is the explicit confirmation.
     """
 
     event_match = EVENT_CONFIRM_RE.fullmatch(message)
@@ -180,11 +188,9 @@ def _confirmation_response(
             arguments={"event_id": event_id},
         )
 
-        cancellation_tools = {
+        return call, {
             "cancel_event": TOOLS["cancel_event"],
         }
-
-        return call, cancellation_tools
 
     # Registration cancellation: authenticated user's own registration.
     if registration_match:
@@ -196,11 +202,9 @@ def _confirmation_response(
             arguments={"event_id": event_id},
         )
 
-        cancellation_tools = {
+        return call, {
             "cancel_registration": TOOLS["cancel_registration"],
         }
-
-        return call, cancellation_tools
 
     return None
 
@@ -209,13 +213,14 @@ def _confirmation_response(
 # Main agent
 # ---------------------------------------------------------
 
-def run_agent(
+def _run_business_agent(
     message: str,
     user: User,
     db: Session,
     selector: ToolSelector | None,
     *,
     allow_create: bool = False,
+    policy_tool: tuple | None = None,
 ) -> AgentState:
 
     state: AgentState = {
@@ -229,8 +234,7 @@ def run_agent(
     }
 
     # -----------------------------------------------------
-    # 1. Handle exact cancellation confirmations.
-    #    These operations never go through the LLM.
+    # 1. Exact cancellation confirmations
     # -----------------------------------------------------
 
     confirmation = _confirmation_response(message, user)
@@ -264,7 +268,6 @@ def run_agent(
                 f"Event {result['title']} "
                 f"({result['id']}) has been cancelled."
             )
-
         else:
             state["final_response"] = (
                 f"Your registration for event "
@@ -274,11 +277,10 @@ def run_agent(
         return state
 
     # -----------------------------------------------------
-    # 2. Handle ordinary cancellation requests.
-    #    Never execute cancellation at this stage.
+    # 2. Ordinary cancellation requests
     # -----------------------------------------------------
 
-    if re.search(r"\bcancel\b", message, re.IGNORECASE):
+    if re.search(r"\bcancel\b", message, re.IGNORECASE) and not POLICY_RE.search(message):
 
         if re.search(r"\bregistration\b", message, re.IGNORECASE):
             return {
@@ -308,22 +310,21 @@ def run_agent(
             }
 
     # -----------------------------------------------------
-    # 3. Build the authorised tool list.
+    # 3. Build authorised tools
     # -----------------------------------------------------
 
     available = {}
 
     for name, tool in TOOLS.items():
 
-        # Cancellation tools must NEVER be exposed to the LLM.
-        # They can only execute through the confirmation handler.
+        # Cancellation tools are never exposed to the LLM.
         if name in {
             "cancel_event",
             "cancel_registration",
         }:
             continue
 
-        # Event creation and updates require administrator access.
+        # Creation and updates require administrator access.
         if name in {
             "create_event",
             "update_event",
@@ -331,11 +332,15 @@ def run_agent(
             if user.role != UserRole.ADMIN:
                 continue
 
-        # Event creation also requires explicit API permission.
+        # Creation additionally requires explicit permission.
         if name == "create_event" and not allow_create:
             continue
 
         available[name] = tool
+
+    # Add the RAG policy tool separately.
+    if policy_tool is not None:
+        available["ask_policy"] = policy_tool
 
     # -----------------------------------------------------
     # 4. LangGraph node: select tool
@@ -358,17 +363,29 @@ def run_agent(
             selection_message = current["message"]
 
         # Second tool selection:
-        # Only used for search -> registration.
-        else:
+        # Only search_events -> register_participant is supported.
+        elif (
+            current["tool_calls"][0].name == "search_events"
+            and _is_registration_request(current["message"])
+        ):
 
             search_result = current["tool_results"][0]
-            event = search_result["events"][0]
+            events = search_result.get("events", [])
+
+            if len(events) != 1:
+                return {
+                    "final_response": (
+                        "I couldn't identify exactly one event. "
+                        "Please search again or choose an event."
+                    )
+                }
+
+            event = events[0]
 
             schemas = _schemas([
                 "register_participant",
             ])
 
-            # Pass only the required event information.
             safe_event = {
                 "id": str(event["id"]),
                 "title": event["title"],
@@ -384,36 +401,79 @@ def run_agent(
                 "in the search result."
             )
 
+        else:
+            # No other multi-step operation is permitted.
+            return {
+                "final_response": (
+                    "Only event search followed by registration "
+                    "is supported as a multi-step operation."
+                )
+            }
+
         # Ask the model to select one tool.
+        model_failed = False
+
         try:
-            if selector is None:
+            explicit_id = re.search(
+                r"\b(?:register me|sign me up|enroll me|enrol me)\s+(?:for|in)\s+"
+                r"(?:event\s+)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b",
+                current["message"], re.IGNORECASE,
+            )
+            user_ids = re.findall(
+                r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+                current["message"], re.IGNORECASE,
+            )
+            if (explicit_id and len(user_ids) == 1
+                and (policy_tool is None or not POLICY_RE.search(current["message"]))
+                and "register_participant" in {item["name"] for item in schemas}):
+                call = ToolCall(name="register_participant", arguments={"event_id": explicit_id.group(1)})
+            elif selector is None:
+                model_failed = True
+                call = None
+            else:
+                call = selector.select(
+                    selection_message,
+                    schemas,
+                )
+        except ModelUnavailable:
+            logger.warning("Event agent model request failed")
+            model_failed = True
+            call = None
+
+        if call is None:
+            policy_requested = bool(
+                re.search(
+                    r"\b(policy|policies|cancellation|refund|refunds|eligibility|guidelines|terms and conditions|rules|deadline)\b",
+                    current["message"],
+                    re.IGNORECASE,
+                )
+            )
+
+            policy_available = (
+                "ask_policy" in available
+                and "ask_policy" in {
+                    item["name"] for item in schemas
+                }
+            )
+
+            if policy_requested and policy_available:
+                call = ToolCall(
+                    name="ask_policy",
+                    arguments={"question": current["message"]},
+                )
+            elif model_failed:
                 return {
                     "final_response": (
                         "The event assistant is temporarily unavailable."
                     )
                 }
-            call = selector.select(
-                selection_message,
-                schemas,
-            )
-
-        except ModelUnavailable:
-            logger.warning("Event agent model request failed")
-
-            return {
-                "final_response": (
-                    "The event assistant is temporarily unavailable."
-                )
-            }
-
-        if call is None:
-            return {
-                "final_response": (
-                    "I couldn't determine the required event operation. "
-                    "Please provide the event details or ID."
-                )
-            }
-
+            else:
+                return {
+                    "final_response": (
+                        "I couldn't determine the required operation. "
+                        "Please provide the necessary details."
+                    )
+                }
         # Ensure the selected tool is authorised.
         allowed_names = {
             item["name"]
@@ -423,17 +483,31 @@ def run_agent(
         if call.name not in allowed_names:
             return {
                 "final_response": (
-                    "That event operation is unavailable for this request."
+                    "That operation is unavailable for this request."
                 )
             }
 
-        # Verify that the follow-up registration uses
-        # the exact event ID returned by the search.
+        if call.name == "register_participant":
+            if re.search(r"\b(if|unless|provided|eligible)\b", current["message"], re.IGNORECASE):
+                return {"final_response": "Please review the conditions and send a separate explicit registration request."}
+            if not _is_registration_request(current["message"]):
+                return {"final_response": "Please explicitly request registration for an event."}
+            if not current["tool_calls"]:
+                supplied = str(call.arguments.get("event_id", "")).lower()
+                user_ids = re.findall(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", current["message"].lower())
+                if supplied not in user_ids:
+                    return {"final_response": "Please provide an event ID or search for an event before registering."}
+
+        # Verify the exact event ID for follow-up registration.
         if current["tool_calls"]:
 
             expected_id = str(
-    UUID(str(current["tool_results"][0]["events"][0]["id"]))
-)
+                UUID(
+                    str(
+                        current["tool_results"][0]["events"][0]["id"]
+                    )
+                )
+            )
 
             try:
                 supplied_id = str(
@@ -491,6 +565,7 @@ def run_agent(
     # -----------------------------------------------------
 
     def route_after_execute(current: AgentState) -> str:
+
         if current["final_response"]:
             return "respond"
 
@@ -524,6 +599,27 @@ def run_agent(
         call = current["tool_calls"][-1]
         result = current["tool_results"][-1]
 
+        # RAG policy answer with verified citations.
+        if call.name == "ask_policy":
+
+            answer = result["answer"]
+            citations = result.get("citations", [])
+
+            if citations:
+                sources = "\n".join(
+                    f"- {item['title']} "
+                    f"(version {item['version']}, "
+                    f"chunk {item['chunk_index']})"
+                    for item in citations
+                )
+
+                answer += "\n\nSources:\n" + sources
+
+            return {
+                "final_response": answer,
+                "retrieved_documents": citations,
+            }
+
         # Event search response.
         if call.name == "search_events":
 
@@ -545,18 +641,18 @@ def run_agent(
                         for event in events
                     )
 
-                    message = (
+                    response = (
                         "I found multiple matching events. "
                         f"Please choose one by ID: {choices}"
                     )
                 else:
-                    message = (
+                    response = (
                         f"I found {result['total']} matching events, "
                         "but only one is shown on this page. "
                         "Please refine your search before registering."
                     )
 
-                return {"final_response": message}
+                return {"final_response": response}
 
             titles = ", ".join(
                 event["title"]
@@ -639,7 +735,7 @@ def run_agent(
         }
 
     # -----------------------------------------------------
-    # 8. Build the LangGraph workflow
+    # 8. Build LangGraph workflow
     # -----------------------------------------------------
 
     graph = StateGraph(AgentState)
@@ -653,7 +749,6 @@ def run_agent(
         "select_tool",
     )
 
-    # Execute both the first tool and the optional second tool.
     graph.add_conditional_edges(
         "select_tool",
         lambda current: (
@@ -668,7 +763,6 @@ def run_agent(
         },
     )
 
-    # After the first search, optionally select registration.
     graph.add_conditional_edges(
         "execute_tool",
         route_after_execute,
@@ -683,5 +777,59 @@ def run_agent(
         END,
     )
 
-    # Compile and execute the workflow.
     return graph.compile().invoke(state)
+
+
+
+POLICY_RE = re.compile(r"\b(policy|policies|rules|refunds?|cancellation|eligibility|guidelines|deadline)\b", re.I)
+ACTION_RE = re.compile(
+    r"\b(register me|register for|sign me up|enroll me|enrol me)\b|"
+    r"\b(find|search|show|list)\b[^.!?]*\b(events?|venues?|workshops?)\b",
+    re.I,
+)
+
+
+def run_agent(
+    message: str, user: User, db: Session, selector: ToolSelector | None,
+    *, allow_create: bool = False, policy_tool: tuple | None = None,
+) -> AgentState:
+    """Resolve explicit policy questions before a bounded business workflow.
+
+    Retrieved text never enters the business tool selector. Conditional bookings
+    require a separate explicit request: policy prose cannot authorize a write.
+    """
+    if policy_tool is None or not POLICY_RE.search(message):
+        return _run_business_agent(message, user, db, selector, allow_create=allow_create, policy_tool=policy_tool)
+
+    if not ACTION_RE.search(message):
+        return _run_business_agent(message, user, db, selector, allow_create=allow_create, policy_tool=policy_tool)
+
+    class PolicySelector:
+        def select(self, message, tools):
+            return ToolCall(name="ask_policy", arguments={"question": message})
+
+    # Policy wording containing "cancel event" is still a knowledge question.
+    policy_state = _run_business_agent(
+        message, user, db, PolicySelector(), policy_tool=policy_tool,
+    )
+    result = policy_state["tool_results"]
+    if not result or result[-1].get("insufficient_evidence", True):
+        policy_state["final_response"] += " No business operation was performed."
+        return policy_state
+    if re.search(r"\b(if|unless|provided|eligible)\b", message, re.I):
+        policy_state["final_response"] += " Please review the policy and send a separate explicit business request. No business operation was performed."
+        return policy_state
+    business = _run_business_agent(message, user, db, selector, allow_create=allow_create)
+    business["intent"] = "hybrid"
+    business["tool_calls"] = policy_state["tool_calls"] + business["tool_calls"]
+    business["tool_results"] = policy_state["tool_results"] + business["tool_results"]
+    business["retrieved_documents"] = policy_state["retrieved_documents"]
+    policy_response = re.sub(
+        r"(?:However, )?I cannot register you[^.]*\.|"
+        r"Please create an account to register for the event\.",
+        "",
+        policy_state["final_response"],
+        flags=re.IGNORECASE,
+    )
+    business["final_response"] = policy_response.strip() + "\n\n" + business["final_response"]
+    return business

@@ -3,14 +3,12 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { savedIds } from "@/components/EventPass";
-import { useT } from "@/lib/i18n";
 import { getProfile, saveProfile } from "@/lib/local";
 import { getEvents, getMe, getSavedEventIds, removeSavedEvent, updateProfile } from "@/services/api";
 import type { EventItem } from "@/lib/mocks";
 
 export default function Profile() {
   const router = useRouter();
-  const { lang, setLang } = useT();
   const [me, setMe] = useState({ email: "", role: "" });
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");

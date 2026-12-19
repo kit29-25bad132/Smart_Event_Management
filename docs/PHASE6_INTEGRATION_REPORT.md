@@ -4,25 +4,38 @@ Date: 2026-12-18. Workspace: `Smart_Event_Management_integration`.
 
 ## Integration verdict
 
-**BLOCKED — FURTHER VALIDATION REQUIRED**
+**READY FOR MANUAL CHECKPOINT COMMIT**
 
-Code and migration integration are implemented, but live model/retrieval quality,
-unpatched backend dependency advisories, missing local configuration, and absent
-lint configuration prevent a ready-for-commit verdict. No Git staging, commit,
-push, pull request, branch switch, reset, abort, rebase or authorship changes were
-performed.
+Code and migration integration are implemented and the local validation suite is
+complete. The original merge was committed as `f50a152`; the reviewed closure
+improvements in the current worktree remain unstaged for the user's checkpoint.
+This verdict is about repository/manual-commit readiness only: security
+acceptance remains blocked by four unresolved transitive `orjson` advisories,
+and production readiness remains separate and not approved.
 
 ## Repository status
 
 - Branch: `integration/phase6`.
-- HEAD: `625baf309f433120ae2012010f3bd77f9c016cf7` (Phase 1-5 baseline).
-- MERGE_HEAD: `21f8bffbd4e22ed9aad38dcf22eab93a667734b9`.
-- Corrected Phase 6 author and committer: Ruchira Shetty,
+- HEAD: `f50a1524bff311060e03ecb83ef2400159318080` (`integration/phase6`).
+- This merge is committed; `MERGE_HEAD` is no longer present.
+- Merge parents: `625baf309f433120ae2012010f3bd77f9c016cf7` and
+  `21f8bffbd4e22ed9aad38dcf22eab93a667734b9`.
+- Corrected Phase 6 contributor commit author: Ruchira Shetty,
   `ruchirashetty510@gmail.com`, 2026-12-17.
-- Merge remains uncommitted. The original 11 merge paths remain in the index;
-  additional fixes are unstaged/untracked. Review both staged and unstaged diffs.
+- The Phase 6 merge commit is preserved. Current closure improvements are
+  unstaged and must be reviewed before any follow-up commit.
+- The current worktree has no staged files. Unstaged files are
+  `docker-compose.yml`, `docs/PHASE6_INTEGRATION_REPORT.md`,
+  `frontend/package.json`, `frontend/package-lock.json`,
+  `frontend/src/app/events/[id]/page.tsx`, `frontend/src/app/profile/page.tsx`,
+  `frontend/src/components/HumanCheck.tsx`, `frontend/src/components/Nav.tsx`,
+  `frontend/src/components/QrCode.tsx`, `scripts/dev-up.ps1`, and
+  `scripts/health-check.ps1`. Untracked files are
+  `frontend/eslint.config.mjs` and `scripts/dev-down.ps1`.
 - Baseline ancestor check passed. No changes to main or the Supabase branch.
 - No .env file was edited or included in staging commands.
+- `git diff --check` and the cached equivalent report no genuine whitespace
+  errors; Git's line-ending normalization warnings are informational only.
 
 ## Changes and reasons
 
@@ -113,7 +126,7 @@ Frontend commands executed in `frontend`:
 npm run typecheck
 npm run build
 npm run lint
-npm audit --json
+npm audit --offline --json
 npm run start -- --port 3001
 $env:E2E_FRONTEND_URL='http://localhost:3001'
 $env:E2E_ADMIN_EMAIL='phase6-admin@integration.example.com'
@@ -147,9 +160,11 @@ docker exec smart-event-phase6-validation /tmp/phase6-venv/bin/pip-audit
 | Frontend production build | Passed (23 generated pages). |
 | Refreshed account-history Playwright regression | **7 passed, 0 failed, 0 skipped**. |
 | Live-model Playwright evaluation | 5 passed, 1 failed: discovery, policy, hybrid search, cancellation guardrail and out-of-domain handling passed; explicit policy-plus-registration exposed a model refusal and did not write. |
-| Frontend lint | Not executable: no lint script/configuration exists; registry installation of ESLint packages was unavailable during this closure run. |
-| npm audit --json | **0 vulnerabilities**. |
+| Frontend lint | **Passed** with the new minimal ESLint 9 flat configuration; no errors or warnings. |
+| npm audit --offline --json | **0 vulnerabilities** (local cache only; not a fresh online audit). |
 | pip-audit | **4 vulnerabilities in orjson 3.13.0**, no listed fixes; pytest advisory resolved. |
+| Clean frontend install | `npm ci --offline --ignore-scripts` completed: 238 packages added, 0 audit vulnerabilities. |
+| Dependency consistency | `uv lock --project backend --check`, `pip check`, and npm lockfile install passed. |
 | API restart persistence | Passed: user/registration/ticket/chunk counts **23/7/7/1** before and after restart. |
 | Real provider outage / missing model | **2 passed**: controlled RagProviderError / ModelUnavailable. |
 | Cloudflare siteverify with documented test secret | Passed; real HTTP call, not production credentials. |
@@ -265,41 +280,71 @@ break the locked framework dependency graph, and replacing it would require a
 framework-level compatibility change. Residual mitigation is to keep all
 untrusted values schema-validated, avoid direct orjson use, monitor for a fixed
 release, and reassess before production deployment. This remains a human
-security-risk acceptance decision and blocks a READY verdict.
+security-risk acceptance decision. This does not block local functional
+readiness or this manual checkpoint, but it does block security acceptance and
+production approval. LangGraph, LangChain and the existing agent/RAG behavior
+remain preserved; no dependency override or redesign was introduced.
 
 The full refreshed run used a new empty `phase6_acceptance_20261218` database,
 avoiding contamination from earlier synthetic live fixtures. `pip check` passed.
 `uv tree --invert --package orjson` shows that orjson is transitive through
 `langgraph-sdk` and `langsmith`/`langchain-core`; it is not a direct project
 dependency. PyPI exposes no release newer than 3.13.0 in this environment, and
-pip-audit reports no fix version for any advisory. ESLint was not added because
-the package registry was unreachable during the closure run; adding an
-unresolved toolchain would make the documented lockfile non-reproducible.
+pip-audit reports no fix version for any advisory. ESLint 9, the TypeScript ESLint
+parser/plugin, a flat configuration, and the `npm run lint` script are now
+installed from the trusted npm cache and validated with zero errors or warnings.
 
 Two reusable, non-destructive PowerShell helpers were added:
 `scripts/dev-up.ps1` starts project databases and optionally migrates, while
-`scripts/health-check.ps1` checks PostgreSQL, Ollama, backend and frontend
-endpoints. They contain no machine-specific paths or secrets.
+`scripts/dev-down.ps1` stops only project databases without removing volumes.
+`scripts/health-check.ps1` checks PostgreSQL, required Ollama models, backend
+and frontend endpoints. They contain no machine-specific paths or secrets.
+`dev-up` and `dev-down` address only the two project PostgreSQL services; they
+do not stop unrelated containers or application processes. Compose now binds
+both database ports to `127.0.0.1`, and the project containers were recreated
+with volumes preserved so runtime listeners match. The documented API,
+frontend, Ollama and health-check endpoints use loopback addresses.
+
+The supported backend runtime is Python 3.12 in the Docker/uv validation
+environment. The host currently reports Python 3.14.0, while native execution
+of the repository virtual environment remains blocked by Windows Application
+Control (error 4551); native Windows execution requires an administrator-
+approved policy exception. Docker is the supported local backend workflow until
+that exception exists. Node 24.13.1 and npm 11.8.0 are installed locally.
+
+The final frontend closure run after clean installation passed `npm run lint`,
+`npm run typecheck`, `npm run build`, and `npm audit --offline --json` with zero
+errors, zero lint warnings, and zero npm vulnerabilities. This is an offline
+audit against the local npm cache, not a fresh online registry security audit;
+the online registry was unavailable during review, so no fresh online audit is
+claimed. The project-specific
+health script was executed successfully: both PostgreSQL services were healthy,
+pg_isready accepted connections, and both required Ollama models were present;
+backend/frontend were correctly reported as not running when no application
+processes were active.
 
 ## Manual Git handoff
 
-Do not commit until the blockers are resolved or explicitly accepted after
-review. These commands are recommendations only; the agent did not execute them.
+The original Phase 6 merge is already committed as `f50a152` by the user. The
+commands below are for reviewing and manually committing only the new closure
+improvements; the agent did not execute them. They intentionally do not stage
+the already-committed Phase 6 implementation a second time.
 
 ```powershell
 git status --short
 git diff --cached
 git diff
-git rev-parse HEAD MERGE_HEAD
-git add -- README.md backend/.env.example backend/app/agent/graph.py backend/app/agent/model.py backend/app/api/agent.py backend/app/core/config.py backend/app/models/knowledge.py backend/app/rag/dependencies.py backend/app/rag/providers.py backend/app/rag/service.py backend/migrations/versions/0003_ollama_768.py backend/pyproject.toml backend/uv.lock backend/tests/test_integration_postgres.py backend/tests/test_rag.py backend/tests/test_phase6.py backend/scripts/reembed_knowledge.py backend/scripts/validate_phase6_migration.py docs/architecture.md docs/rag/rag-specification.md docs/api/ai-api.md docs/phase6-integration.md docs/PHASE6_INTEGRATION_REPORT.md frontend/src/app/ai-assistant/page.tsx frontend/src/components/ChatWidget.tsx frontend/e2e/app.spec.ts frontend/e2e/phase6-live.spec.ts frontend/playwright.config.ts frontend/playwright.live.config.ts
+git rev-parse HEAD
+git merge-base --is-ancestor 21f8bffbd4e22ed9aad38dcf22eab93a667734b9 HEAD
+git add -- docker-compose.yml docs/PHASE6_INTEGRATION_REPORT.md frontend/package.json frontend/package-lock.json frontend/eslint.config.mjs frontend/src/app/events/[id]/page.tsx frontend/src/app/profile/page.tsx frontend/src/components/HumanCheck.tsx frontend/src/components/Nav.tsx frontend/src/components/QrCode.tsx scripts/dev-up.ps1 scripts/dev-down.ps1 scripts/health-check.ps1
 git diff --cached --check
 git diff --cached --stat
-git commit -m "Merge Phase 6 agent and RAG integration with safe vector migration"
+git commit -m "chore: standardize local development tooling"
 ```
 
-The original incoming paths are already staged by the pending merge. The commit
-command completes that existing merge and retains Ruchira's corrected commit as
-a parent. Do not restart the merge or replace it with a squash.
+The original incoming paths are already part of the committed merge. This
+checkpoint commit retains Ruchira's corrected commit as an ancestor. Do not
+restart the merge or replace it with a squash.
 
 Suggested PR title: **Integrate Phase 6 agent and RAG with retained legacy vectors**.
 
@@ -311,10 +356,10 @@ Suggested PR description:
 > and invented registration IDs, and isolate browser chat history by account.
 >
 > See docs/PHASE6_INTEGRATION_REPORT.md for exact regression/migration/live
-> evaluation evidence. This remains blocked on live-model/retrieval quality,
-> four unpatched orjson advisories, and incomplete production configuration and
-> lint validation. Preserve the original Phase 6 commit and review unstaged fixes
-> before completing the merge.
+> evaluation evidence. Security acceptance remains blocked on four unpatched
+> orjson advisories, while production configuration and approved deployment are
+> still separate follow-up work. Preserve the original Phase 6 commit and review
+> the closure files before completing the checkpoint commit.
 
 
 ## Environment handoff

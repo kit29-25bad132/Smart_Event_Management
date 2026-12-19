@@ -53,7 +53,6 @@ export default function Nav() {
     window.addEventListener("mousemove", reset);
     window.addEventListener("click", reset);
     return () => { clearTimeout(idle); window.removeEventListener("keydown", key); window.removeEventListener("mousemove", reset); window.removeEventListener("click", reset); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
   const theme = () => localStorage.setItem("theme", document.documentElement.classList.toggle("dark") ? "dark" : "light");

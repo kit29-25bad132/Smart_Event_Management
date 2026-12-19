@@ -7,7 +7,6 @@ export default function HumanCheck({ onChange }: { onChange: (ok: boolean) => vo
   const [q, setQ] = useState<[number, number]>([0, 0]);
   const [a, setA] = useState("");
   const fresh = () => { setQ([2 + Math.floor(Math.random() * 8), 2 + Math.floor(Math.random() * 8)]); setA(""); onChange(false); };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(fresh, []);
   return (
     <div className="card border border-brand/30">

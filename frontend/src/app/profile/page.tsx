@@ -1,11 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import NextImage from "next/image";
 import { useRouter } from "next/navigation";
-import { savedIds } from "@/components/EventPass";
-import { getProfile, saveProfile } from "@/lib/local";
 import { getEvents, getMe, getSavedEventIds, removeSavedEvent, updateProfile } from "@/services/api";
-import type { EventItem } from "@/lib/mocks";
+import type { EventItem } from "@/lib/types";
 
 export default function Profile() {
   const router = useRouter();
@@ -20,26 +19,24 @@ export default function Profile() {
   const [confirm, setConfirm] = useState(false);
 
   useEffect(() => {
-    const p = getProfile();
-    setName(p.name ?? ""); setPhone(p.phone ?? ""); setAvatar(p.avatar ?? "");
     setTheme(localStorage.getItem("theme") === "dark" ? "dark" : "light");
     getMe().then((m) => {
-      setMe(m); setName(m.full_name ?? p.name ?? ""); setPhone(m.phone ?? p.phone ?? ""); setAvatar(m.avatar_url ?? p.avatar ?? "");
+      setMe(m); setName(m.full_name ?? ""); setPhone(m.phone ?? ""); setAvatar(m.avatar_url ?? "");
     }).catch((e) => setMsg([e.message, false]));
-    Promise.all([getEvents(), getSavedEventIds()]).then(([l, ids]) => { localStorage.setItem("saved", JSON.stringify(ids)); setSaved(l.filter((e) => ids.includes(e.id))); }).catch(() => {});
+    Promise.all([getEvents(), getSavedEventIds()]).then(([l, ids]) => setSaved(l.filter((e) => ids.includes(e.id)))).catch(() => {});
   }, []);
 
   function pickPhoto(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file || !file.type.startsWith("image/")) return setMsg(["Please choose an image file.", false]);
-    const img = new Image();
+    const img = new window.Image();
     img.onload = () => {
       const c = document.createElement("canvas");
       c.width = c.height = 160;
       const s = Math.min(img.width, img.height);
       c.getContext("2d")?.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 160, 160);
       const url = c.toDataURL("image/jpeg", 0.8);
-      setAvatar(url); saveProfile({ avatar: url }); updateProfile({ avatar_url: url }).then(() => setMsg(["Photo updated.", true])).catch((e) => setMsg([e.message, false]));
+      setAvatar(url); updateProfile({ avatar_url: url }).then(() => setMsg(["Photo updated.", true])).catch((e) => setMsg([e.message, false]));
     };
     img.src = URL.createObjectURL(file);
   }
@@ -55,7 +52,6 @@ export default function Profile() {
     try {
       await updateProfile({ email, full_name: fullName, phone: phoneValue, avatar_url: avatar });
       setName(fullName); setPhone(phoneValue); setMe({ ...me, email });
-      saveProfile({ name: fullName, phone: phoneValue });
       setMsg(["Profile saved.", true]);
     } catch (err) { setMsg([(err as Error).message, false]); }
   }
@@ -78,8 +74,7 @@ export default function Profile() {
   async function removeSaved(id: string) {
     try {
       await removeSavedEvent(id);
-      const next = savedIds().filter((i) => i !== id);
-      localStorage.setItem("saved", JSON.stringify(next)); setSaved(saved.filter((e) => e.id !== id));
+      setSaved(saved.filter((e) => e.id !== id));
     } catch (e) { setMsg([(e as Error).message, false]); }
   }
   function logout() {
@@ -91,7 +86,7 @@ export default function Profile() {
   return (
     <div className="space-y-6">
       <section className="hero fade-up flex flex-wrap items-center gap-4 rounded-3xl p-6 text-white">
-        {avatar ? <img src={avatar} alt="Your profile" className="h-20 w-20 rounded-full border-4 border-white/40 object-cover" /> : <span className="flex h-20 w-20 items-center justify-center rounded-full bg-white/20 text-3xl font-bold">{initial}</span>}
+        {avatar ? <NextImage src={avatar} alt="Your profile" width={80} height={80} unoptimized className="h-20 w-20 rounded-full border-4 border-white/40 object-cover" /> : <span className="flex h-20 w-20 items-center justify-center rounded-full bg-white/20 text-3xl font-bold">{initial}</span>}
         <div>
           <h1 className="text-2xl font-bold">{name || me.email.split("@")[0] || "My profile"}</h1>
           <p className="opacity-80">{me.email}</p>

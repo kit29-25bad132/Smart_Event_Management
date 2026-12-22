@@ -12,6 +12,34 @@ from app.services.application_service import check_in, remove_event, save_event,
 router = APIRouter(tags=["application"])
 
 
+def _feedback_rows(db: Session, rows) -> list[FeedbackOut]:
+    items = list(rows)
+    if not items:
+        return []
+    event_ids = {row.event_id for row in items}
+    user_ids = {row.user_id for row in items}
+    titles = dict(db.execute(select(Event.id, Event.title).where(Event.id.in_(event_ids))).all())
+    users = {
+        user_id: (email, full_name)
+        for user_id, email, full_name in db.execute(
+            select(User.id, User.email, User.full_name).where(User.id.in_(user_ids))
+        ).all()
+    }
+    result = []
+    for row in items:
+        email, full_name = users.get(row.user_id, (None, None))
+        result.append(
+            FeedbackOut.model_validate(row).model_copy(
+                update={
+                    "event_title": titles.get(row.event_id),
+                    "user_email": email,
+                    "user_name": full_name,
+                }
+            )
+        )
+    return result
+
+
 @router.get("/api/saved-events", response_model=list[SavedEventOut])
 def saved_events(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     return list(db.scalars(select(SavedEvent).where(SavedEvent.user_id == user.id).order_by(SavedEvent.created_at.desc())))
@@ -29,22 +57,25 @@ def delete_saved_event(event_id: UUID, db: Session = Depends(get_db), user: User
 
 @router.post("/api/feedback", response_model=FeedbackOut, status_code=201)
 def add_feedback(data: FeedbackCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    return submit_feedback(db, user, data)
+    return _feedback_rows(db, [submit_feedback(db, user, data)])[0]
 
 
 @router.get("/api/feedback/me", response_model=list[FeedbackOut])
 def my_feedback(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    return list(db.scalars(select(Feedback).where(Feedback.user_id == user.id).order_by(Feedback.created_at.desc())))
+    rows = db.scalars(select(Feedback).where(Feedback.user_id == user.id).order_by(Feedback.created_at.desc())).all()
+    return _feedback_rows(db, rows)
 
 
 @router.get("/api/events/{event_id}/feedback", response_model=list[FeedbackOut])
 def event_feedback(event_id: UUID, db: Session = Depends(get_db)):
-    return list(db.scalars(select(Feedback).where(Feedback.event_id == event_id).order_by(Feedback.created_at.desc())))
+    rows = db.scalars(select(Feedback).where(Feedback.event_id == event_id).order_by(Feedback.created_at.desc())).all()
+    return _feedback_rows(db, rows)
 
 
 @router.get("/api/feedback", response_model=list[FeedbackOut])
 def all_feedback(db: Session = Depends(get_db), _: User = Depends(require_admin)):
-    return list(db.scalars(select(Feedback).order_by(Feedback.created_at.desc())))
+    rows = db.scalars(select(Feedback).order_by(Feedback.created_at.desc())).all()
+    return _feedback_rows(db, rows)
 
 
 @router.patch("/api/feedback/{feedback_id}", response_model=FeedbackOut)
@@ -52,7 +83,8 @@ def reply_feedback(feedback_id: UUID, data: FeedbackReply, db: Session = Depends
     row = db.get(Feedback, feedback_id)
     if not row:
         raise HTTPException(404, "Feedback not found")
-    row.reply = data.reply.strip() or None; db.commit(); db.refresh(row); return row
+    row.reply = data.reply.strip() or None; db.commit(); db.refresh(row)
+    return _feedback_rows(db, [row])[0]
 
 
 @router.delete("/api/feedback/{feedback_id}", status_code=204)

@@ -1,17 +1,44 @@
 ﻿# Phase 6 integration and validation report
 
-Date: 2026-12-18. Workspace: `Smart_Event_Management_integration`.
+Date: 2026-12-19, updated 2026-12-22. Workspace: `Smart_Event_Management_integration`.
 
 ## Integration verdict
 
-**READY FOR MANUAL CHECKPOINT COMMIT**
+> Latest: see **Final production hardening continuation (2026-12-22)** at the end
+> of this report for the current locally verified state (99 backend tests,
+> server-backed frontend, hardened Docker images and updated CI workflow).
+> Production deployment, hosted CI, production credentials and `orjson`
+> security acceptance remain owner actions.
 
-Code and migration integration are implemented and the local validation suite is
-complete. The original merge was committed as `f50a152`; the reviewed closure
-improvements in the current worktree remain unstaged for the user's checkpoint.
-This verdict is about repository/manual-commit readiness only: security
-acceptance remains blocked by four unresolved transitive `orjson` advisories,
+**PARTIALLY VALIDATED — OWNER ACTION REQUIRED**
+
+Code and migration integration are implemented. Frontend security and lint
+validation passed. The backend is now available. The default Playwright suite
+has 4 passed and 3 skipped because no authorized admin fixture password was
+supplied; the separate live suite now passes all 6 tests after the temporary
+model-readiness failure cleared. The original merge was
+committed as `f50a152`; closure improvements remain unstaged. Backend security
+acceptance is still blocked by four unresolved transitive `orjson` advisories,
 and production readiness remains separate and not approved.
+
+## Continuation acceptance matrix
+
+| Objective | Status | Evidence / owner action |
+|---|---|---|
+| Restore complete backend regression | **Completed** | Temporary loopback forwarder inside `smart-event-phase6-api`; **85 passed, 0 failed, 0 skipped**. No skip conditions changed. |
+| Resolve admin E2E prerequisite | **Blocked** | Existing supported procedure is `python -m scripts.create_admin` from `backend`, followed by `E2E_ADMIN_EMAIL` and `E2E_ADMIN_PASSWORD`; owner must provision the isolated local admin password securely. |
+| Reproducible startup automation | **Completed locally** | `scripts/dev-up.ps1` now waits for PostgreSQL health and supports idempotent `-StartApplications`; it starts the existing API container only when Uvicorn is absent and starts frontend only when port 3001 is free. Volumes are preserved. |
+| Local CORS consistency | **Completed** | Backend default and startup override explicitly allow `http://localhost:3001` and `http://127.0.0.1:3001`; both origins were checked with CORS preflight. |
+| Live AI recovery | **Completed** | Direct Ollama embedding/chat checks passed; authenticated agent request passed; Phase 6 live suite **6/6 passed**. Initial failures were transient model/service readiness failures. |
+| Backend dependency security | **Blocked for approval** | Fresh audit still requires owner acceptance of four unresolved transitive `orjson` advisories; no compatible patched release was identified. |
+| CI/CD | **Implemented — validation pending** | Added `.github/workflows/validation.yml`; GitHub-hosted execution has not occurred. |
+| Clean-clone reproducibility | **Completed locally** | Current diff was applied to an isolated clone; online `npm ci`, lint, typecheck and build passed, including 23 generated routes. Temporary clone was removed. |
+| Windows Application Control | **Blocked** | Native Python remains restricted; Docker/Linux remains the supported workflow. No policy bypass was performed. |
+
+Production-oriented `backend/Dockerfile` and `frontend/Dockerfile` were added.
+Local image builds were attempted but Docker Desktop was stopped; no unrelated
+project was started or changed. Workflow contents were reviewed locally, but no
+GitHub-hosted result is claimed.
 
 ## Repository status
 
@@ -57,6 +84,62 @@ and production readiness remains separate and not approved.
 
 The incoming merge additionally contains `backend/app/agent/rag_tools.py`,
 `backend/app/api/rag.py`, and developer agent/RAG tests, reviewed and retained.
+
+## Final frontend security and tooling closure
+
+The earlier online npm audit reported six moderate findings in the transitive
+`minimatch` dependency chain reached through TypeScript ESLint tooling. The
+remediation upgraded ESLint to `10.17.0`, `@typescript-eslint/parser` and
+`@typescript-eslint/eslint-plugin` to `8.76.0`, and installed the official
+`eslint-plugin-react-hooks@7.1.1` and `@next/eslint-plugin-next@16.5.1`.
+The minimatch advisories are no longer present in the resolved dependency tree.
+
+`frontend/eslint.config.mjs` now registers the official plugins and enforces
+`react-hooks/rules-of-hooks`, `react-hooks/exhaustive-deps`, TypeScript rules,
+and the Next.js recommended rules. The prior no-op compatibility rules were
+removed. Genuine hook dependency findings were corrected with stable callbacks
+and complete dependency arrays in admin events, event details, HumanCheck and
+navigation. Profile avatars and QR codes now use `next/image`; the obsolete
+custom-font head link was removed to satisfy the Next.js rule without a broad
+architecture change.
+
+Final installed frontend tooling versions are ESLint `10.17.0`,
+`@typescript-eslint/parser` `8.76.0`, `@typescript-eslint/eslint-plugin`
+`8.76.0`, `eslint-plugin-react-hooks` `7.1.1`, `@next/eslint-plugin-next`
+`16.5.1`, TypeScript `5.7.2`, Next.js `16.5.1`, Node `24.13.1`, and npm
+`11.8.0`. The two newly installed ESLint plugins are pinned to exact versions.
+
+Validation performed in `frontend`:
+
+| Check | Result |
+|---|---|
+| `npm ci --ignore-scripts` | **Passed online**; 265 packages added, 0 vulnerabilities. |
+| `npm audit --json` | **Passed online**; 0 info/low/moderate/high/critical vulnerabilities. |
+| `npm run lint` | **Passed**; zero errors and warnings. |
+| `npm run typecheck` | **Passed**. |
+| `npm run build` | **Passed**; 23 routes generated. |
+| `npx playwright test` | **4 passed, 3 skipped, 0 failed**. Skips are the admin-dependent tests because `E2E_ADMIN_PASSWORD` was not supplied. The suite passed against `http://localhost:3001`; both loopback origins are now explicitly configured for subsequent startup. |
+| `npx playwright test --config playwright.live.config.ts` | **6 passed, 0 failed, 0 skipped** after Ollama/model readiness recovered. |
+| Backend suite in Docker/uv | **85 passed, 0 skipped, 0 failed** after restoring the repository's loopback-forwarder setup. |
+
+The frontend was already running on port 3001 and was restarted only after a
+normal `npm ci` initially hit Windows `EPERM` on the in-use Next SWC binary.
+The backend remained the existing `smart-event-phase6-api` container; health,
+readiness and event endpoints returned HTTP 200. Its container command is
+`sleep infinity`; Uvicorn was started by a temporary detached `docker exec`
+startup method, not by launching a second host Uvicorn process. The backend's
+current CORS configuration permits `http://localhost:3001`, so that origin was
+used for browser validation. The first live run observed controlled
+knowledge-service unavailability while models were not ready; direct embedding,
+direct Qwen inference, and an authenticated agent request then succeeded, and
+the rerun passed 6/6. No test was changed to hide failures, and no database or
+volume was reset.
+
+Runtime compatibility is satisfied by Node `24.13.1` and npm `11.8.0`.
+ESLint `10.17.0` declares Node `^20.19.0 || ^22.13.0 || >=24`, so the current
+runtime is supported. No GitHub Actions workflow or incompatible CI Node
+version exists in this repository; teammate environments must use a supported
+Node release.
 
 ## Database validation
 
@@ -130,7 +213,7 @@ npm audit --offline --json
 npm run start -- --port 3001
 $env:E2E_FRONTEND_URL='http://localhost:3001'
 $env:E2E_ADMIN_EMAIL='phase6-admin@integration.example.com'
-$env:E2E_ADMIN_PASSWORD='Phase6BrowserPass123!'
+$env:E2E_ADMIN_PASSWORD='<isolated-local-admin-password>'
 npx playwright test
 npx playwright test --config playwright.live.config.ts
 ```
@@ -269,6 +352,11 @@ listed. The earlier pytest advisory was removed by the dev dependency upgrade.
 Sources: [orjson advisory](https://osv.dev/vulnerability/PYSEC-2026-4404),
 [pytest advisory](https://osv.dev/vulnerability/PYSEC-2026-1845).
 No advisories were ignored and no audit assertions were weakened.
+Fresh official-source review confirms PyPI's latest release remains `3.13.0`
+and OSV marks that release as affected; no compatible fixed upstream release was
+identified. A framework-level migration to a patched serializer/fork would
+require owner-approved compatibility and security review, so formal acceptance
+remains blocked.
 
 The audit identifies `orjson` as a transitive dependency of the LangGraph/
 Pydantic serialization stack; it is not listed directly in `backend/pyproject.toml`.
@@ -290,9 +378,10 @@ avoiding contamination from earlier synthetic live fixtures. `pip check` passed.
 `uv tree --invert --package orjson` shows that orjson is transitive through
 `langgraph-sdk` and `langsmith`/`langchain-core`; it is not a direct project
 dependency. PyPI exposes no release newer than 3.13.0 in this environment, and
-pip-audit reports no fix version for any advisory. ESLint 9, the TypeScript ESLint
-parser/plugin, a flat configuration, and the `npm run lint` script are now
-installed from the trusted npm cache and validated with zero errors or warnings.
+pip-audit reports no fix version for any advisory. ESLint 10, the official
+React Hooks and Next.js plugins, the TypeScript ESLint parser/plugin, a flat
+configuration, and the `npm run lint` script are now installed from the online
+registry and validated with zero errors or warnings.
 
 Two reusable, non-destructive PowerShell helpers were added:
 `scripts/dev-up.ps1` starts project databases and optionally migrates, while
@@ -304,6 +393,10 @@ do not stop unrelated containers or application processes. Compose now binds
 both database ports to `127.0.0.1`, and the project containers were recreated
 with volumes preserved so runtime listeners match. The documented API,
 frontend, Ollama and health-check endpoints use loopback addresses.
+`dev-up.ps1` was executed repeatedly with and without `-StartApplications`; it
+reported healthy databases, did not duplicate the existing Uvicorn process, and
+left the already-running frontend untouched. `-StartApplications` passes both
+explicit CORS origins to the detached API startup.
 
 The supported backend runtime is Python 3.12 in the Docker/uv validation
 environment. The host currently reports Python 3.14.0, while native execution
@@ -312,16 +405,13 @@ Control (error 4551); native Windows execution requires an administrator-
 approved policy exception. Docker is the supported local backend workflow until
 that exception exists. Node 24.13.1 and npm 11.8.0 are installed locally.
 
-The final frontend closure run after clean installation passed `npm run lint`,
-`npm run typecheck`, `npm run build`, and `npm audit --offline --json` with zero
-errors, zero lint warnings, and zero npm vulnerabilities. This is an offline
-audit against the local npm cache, not a fresh online registry security audit;
-the online registry was unavailable during review, so no fresh online audit is
-claimed. The project-specific
-health script was executed successfully: both PostgreSQL services were healthy,
-pg_isready accepted connections, and both required Ollama models were present;
-backend/frontend were correctly reported as not running when no application
-processes were active.
+The final frontend closure run after clean online installation passed
+`npm run lint`, `npm run typecheck`, and `npm run build` with zero errors or lint
+warnings. A fresh online `npm audit --json` reported zero vulnerabilities. The
+backend recovery enabled the default browser suite, which completed with 4
+passed and 3 credential-dependent skips. The separate live Phase 6 suite
+completed with 1 passed and 5 controlled RAG/model failures; those failures are
+not frontend lint or build regressions.
 
 ## Manual Git handoff
 
@@ -336,10 +426,10 @@ git diff --cached
 git diff
 git rev-parse HEAD
 git merge-base --is-ancestor 21f8bffbd4e22ed9aad38dcf22eab93a667734b9 HEAD
-git add -- docker-compose.yml docs/PHASE6_INTEGRATION_REPORT.md frontend/package.json frontend/package-lock.json frontend/eslint.config.mjs frontend/src/app/events/[id]/page.tsx frontend/src/app/profile/page.tsx frontend/src/components/HumanCheck.tsx frontend/src/components/Nav.tsx frontend/src/components/QrCode.tsx scripts/dev-up.ps1 scripts/dev-down.ps1 scripts/health-check.ps1
+git add -- backend/app/core/config.py docs/PHASE6_INTEGRATION_REPORT.md frontend/package.json frontend/package-lock.json frontend/eslint.config.mjs frontend/src/app/admin/events/page.tsx frontend/src/app/events/[id]/page.tsx frontend/src/app/layout.tsx frontend/src/app/profile/page.tsx frontend/src/components/HumanCheck.tsx frontend/src/components/Nav.tsx frontend/src/components/QrCode.tsx scripts/dev-up.ps1
 git diff --cached --check
 git diff --cached --stat
-git commit -m "chore: standardize local development tooling"
+git commit -m "chore: close Phase 6 security and environment validation"
 ```
 
 The original incoming paths are already part of the committed merge. This
@@ -383,3 +473,108 @@ Temporary Python environment archives in the OS temp directory were used for
 container transfer; these are not repository artifacts. The report and staging
 list contain no real local credentials. Windows native execution remains blocked
 by Application Control; use an approved runtime or the reviewed Linux setup.
+
+## Final local acceptance continuation (2026-12-20)
+
+- Docker Desktop 29.7.2 and Ollama were started successfully; Ollama `/api/tags`
+  returned HTTP 200 and required local models were present.
+- `backend/Dockerfile` and `frontend/Dockerfile` built successfully as the
+  validation images. The frontend runtime returned HTTP 200. The backend image
+  starts Uvicorn correctly; its isolated health probe requires a reachable
+  database and non-placeholder JWT secret, so it is not a production claim.
+- Both project PostgreSQL services were started and reported healthy on
+  loopback ports 5435 and 5434. A migration using the repository placeholder
+  JWT was rejected by the existing validator; no bypass was used.
+- The named official Infosys roadmap PDF was not present in the accessible
+  workspace. Traceability therefore uses the repository eight-week roadmap;
+  delivery artifacts and the completion tracker record this limitation.
+- Dashboard statistics, agent activity, tool-call observability,
+  latency/error reporting, and LangGraph preservation were inspected without
+  unrelated redesign. Four unresolved `orjson` advisories remain documented.
+- Default Playwright remains 4 passed / 3 skipped because an isolated admin
+  credential was not guessed or exposed; Phase 6 live remains 6 passed.
+- The GitHub Actions workflow and Docker artifacts are local validation
+  deliverables; hosted execution and cloud provisioning remain owner actions.
+
+## Final production hardening continuation (2026-12-22)
+
+### Scope completed
+
+- **Frontend now server-backed only.** Removed mock/local-storage business data
+  and unused draft routes: deleted `frontend/src/lib/{mocks,local,reviews,bookings,pricing}.ts`,
+  `frontend/src/components/HumanCheck.tsx`, `frontend/src/app/verify-captcha/route.ts`,
+  `frontend/src/app/events/[id]/payment/page.tsx`, `frontend/setup.js` and
+  `frontend/upgrade.js`. Shared UI types moved to `frontend/src/lib/types.ts`;
+  `services/api.ts` and `lib/feedback.ts` call backend APIs only. Homepage
+  fabricated statistics were removed. Signup now persists the access token
+  returned by registration instead of making a second Turnstile-protected login
+  call with a single-use token.
+- **Saved events, notifications, profile, feedback and admin data** use server
+  endpoints. Admin event management uses the admin-only
+  `GET /api/events/manage?page_size=100` endpoint, which lists all statuses and
+  is defined before `/{event_id}`; public search still returns published events
+  only. Feedback responses are enriched with `event_title`, `user_name` and
+  `user_email` through `backend/app/api/application.py`; feedback comments may
+  be empty (optional) up to 4000 characters.
+- **Backend production hardening:** request ID and security-header middleware,
+  per-process sliding-window rate limiting with `RATE_LIMITED` 429 envelopes
+  and `Retry-After`, sanitized validation errors, `/api/health` and `/api/ready`,
+  DB timeout/pool/PgBouncer options, production config validation, venue
+  capacity guard, registration cancellation row lock, bounded agent/embedding
+  retries, deterministic handling for explicit registration and policy
+  questions, and an OpenAI-compatible embedding provider option.
+- **Frontend security/config:** Next.js headers with
+  `Permissions-Policy: camera=(self)` (required for the QR scanner),
+  `poweredByHeader: false`, and removal of `NEXT_PUBLIC_USE_MOCKS`.
+- **Packaging/CI:** hardened `backend/Dockerfile` (locked production sync,
+  non-root `app` user, `/api/ready` healthcheck, `--no-server-header`) and
+  `frontend/Dockerfile` (build args for public API URL/Turnstile site key,
+  non-root `node`, `/` healthcheck, copies `next.config.ts` for runtime
+  headers). `.github/workflows/validation.yml` now uses a valid test JWT
+  secret, migrates the isolated pgvector service before pytest, passes separate
+  app/test DB URLs and frontend build env, and can be run manually. Updated
+  `.env.example` files, README, deployment architecture, testing guide and
+  Phase 6 setup guide.
+- **New regression coverage:** `tests/test_middleware.py` plus additions to
+  `test_application_contracts.py`, `test_error_contract.py`, `test_rag.py`,
+  `test_agent.py` and `test_integration_postgres.py` cover production config
+  guards, validation redaction, request IDs/security headers, rate-limit
+  envelopes, OpenAI-compatible embedding validation, deterministic agent
+  paths, admin event listing of drafts, and enriched feedback.
+
+### Validation evidence
+
+| Check | Result |
+|---|---|
+| Backend full suite (native Windows via `uv`, disposable PostgreSQL test DB on 127.0.0.1:5434 at Alembic head) | **99 passed, 0 failed, 0 skipped** |
+| Backend `uv lock --check` and `pip check` | Passed |
+| Frontend `npm run lint`, `npm run typecheck`, `npm run build` | Passed; 22 routes |
+| Frontend `npm audit --audit-level=high` | **0 vulnerabilities** |
+| Docker `backend/Dockerfile` build | Passed |
+| Docker `frontend/Dockerfile` build | Passed |
+| Backend image smoke test | Container ran as `uid=100(app)`; `/api/ready` returned HTTP 200 against the disposable migrated DB; no `Server` header; healthcheck validated |
+| Frontend image smoke test | Container returned HTTP 200; healthy; security headers present; `camera=(self)`; no `X-Powered-By` |
+| Hosted GitHub Actions run | **Not run** |
+
+The test database used for the 99-test run was
+`local_validation_20261222` on the isolated test PostgreSQL container; the
+application DB on port 5435 was not migrated or modified. Docker smoke-test
+containers were removed after validation. The API and web images were built
+locally; no hosted deployment occurred.
+
+### Remaining owner actions / unresolved risks
+
+- Four transitive `orjson==3.13.0` advisories (PYSEC-2026-4403 through
+  PYSEC-2026-4406) remain unresolved; security risk acceptance or an upstream
+  fixed release is required.
+- Provision real production Cloudflare Turnstile keys, strong JWT secret,
+  production database, migrations and secrets in the hosting environment.
+- Run the GitHub Actions workflow and complete hosted/staging deployment.
+- Provide an isolated admin fixture password to enable the remaining admin
+  Playwright tests; run Playwright against the final frontend/backend.
+- Validate Ollama or approved hosted embedding/answer models and an approved
+  policy corpus in the target environment.
+- Rate limiting is in-memory per process; use a shared gateway/store for
+  multi-replica production deployments.
+- Changes from this continuation are uncommitted in the working tree for
+  owner review and commit.

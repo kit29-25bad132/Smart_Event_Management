@@ -6,7 +6,7 @@ import StarInput from "@/components/StarInput";
 import { useT } from "@/lib/i18n";
 import { Feedback, listMyFeedback, submitFeedback } from "@/lib/feedback";
 import { myRegistrations } from "@/services/api";
-import type { EventItem } from "@/lib/mocks";
+import type { EventItem } from "@/lib/types";
 
 const MAX = 1000;
 const when = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
@@ -55,7 +55,7 @@ export default function FeedbackPage() {
     try {
       const saved = await submitFeedback({ eventId: chosen.id, eventTitle: chosen.title, ...r, comment });
       setMine([saved.feedback, ...mine.filter((f) => f.eventId !== chosen.id)]);
-      setMsg([t("Thank you! Your feedback for {title} has been submitted.", { title: chosen.title }) + (saved.where === "device" ? " " + t("It is saved on this device.") : ""), true]);
+      setMsg([t("Thank you! Your feedback for {title} has been submitted.", { title: chosen.title }), true]);
       setEventId(""); setR({ overall: 0, organization: 0, venue: 0 }); setComment("");
     } catch (err) {
       setMsg([(err as Error).message || t("Could not submit your feedback. Please try again."), false]);

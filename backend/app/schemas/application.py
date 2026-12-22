@@ -15,7 +15,7 @@ class FeedbackCreate(BaseModel):
     overall_rating: int = Field(ge=1, le=5)
     organization_rating: int = Field(ge=1, le=5)
     venue_rating: int = Field(ge=1, le=5)
-    comment: str = Field(min_length=1, max_length=4000)
+    comment: str = Field(default="", max_length=4000)
 
 
 class FeedbackOut(FeedbackCreate):
@@ -25,6 +25,9 @@ class FeedbackOut(FeedbackCreate):
     reply: str | None = None
     created_at: datetime
     updated_at: datetime
+    event_title: str | None = None
+    user_name: str | None = None
+    user_email: str | None = None
 
 
 class FeedbackReply(BaseModel):

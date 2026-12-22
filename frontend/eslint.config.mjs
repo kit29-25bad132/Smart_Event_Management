@@ -1,7 +1,7 @@
 import tsParser from "@typescript-eslint/parser";
 import tsPlugin from "@typescript-eslint/eslint-plugin";
-
-const compatibilityRule = { meta: { type: "problem", schema: [] }, create: () => ({}) };
+import nextPlugin from "@next/eslint-plugin-next";
+import reactHooks from "eslint-plugin-react-hooks";
 
 export default [
   { ignores: [".next/**", "node_modules/**", "playwright-report/**", "test-results/**"] },
@@ -13,11 +13,14 @@ export default [
     },
     plugins: {
       "@typescript-eslint": tsPlugin,
-      "react-hooks": { rules: { "exhaustive-deps": compatibilityRule } },
-      "@next/next": { rules: { "no-img-element": compatibilityRule } },
+      "@next/next": nextPlugin,
+      "react-hooks": reactHooks,
     },
     rules: {
       ...tsPlugin.configs.recommended.rules,
+      "react-hooks/rules-of-hooks": "error",
+      "react-hooks/exhaustive-deps": "warn",
+      ...nextPlugin.configs.recommended.rules,
       "@typescript-eslint/no-explicit-any": "off",
       "@typescript-eslint/no-unused-vars": "warn",
     },

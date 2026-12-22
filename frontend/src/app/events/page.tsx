@@ -4,10 +4,9 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import EventCard from "@/components/EventCard";
 import MonthView from "@/components/MonthView";
-import { savedIds } from "@/components/EventPass";
 import { CATEGORIES, categoryOf } from "@/lib/categories";
-import { getEvents } from "@/services/api";
-import type { EventItem } from "@/lib/mocks";
+import { getEvents, getSavedEventIds } from "@/services/api";
+import type { EventItem } from "@/lib/types";
 
 const DAY = 86400000;
 const WHEN = ["Upcoming", "Today", "This week", "This month", "Past"];
@@ -24,10 +23,11 @@ export default function Events() {
   const [onlySaved, setOnlySaved] = useState(false);
   const [calendar, setCalendar] = useState(false);
   const [now, setNow] = useState(0);
-  const [, refresh] = useState(0);
+  const [saved, setSaved] = useState<string[]>([]);
   useEffect(() => {
     setNow(Date.now());
     getEvents().then(setList).catch((e) => setError(e.message));
+    getSavedEventIds().then(setSaved).catch(() => setSaved([]));
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
@@ -38,7 +38,6 @@ export default function Events() {
   const left = next ? Math.floor((+new Date(next.starts_at) - now) / 1000) : 0;
   const places = [...new Set(list.map((e) => e.venue).filter(Boolean))] as string[];
   const cats = [...new Set(list.map(categoryOf))];
-  const saved = savedIds();
   const t0 = new Date(now); t0.setHours(0, 0, 0, 0);
 
   function inWhen(e: EventItem) {
@@ -101,7 +100,7 @@ export default function Events() {
       </section>
 
       {calendar ? <MonthView events={shown} /> : shown.length ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{shown.map((e) => <EventCard key={e.id} event={e} onSave={() => refresh((n) => n + 1)} />)}</div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{shown.map((e) => <EventCard key={e.id} event={e} onSave={() => getSavedEventIds().then(setSaved).catch(() => {})} />)}</div>
       ) : (
         <div className="card text-center"><p className="text-4xl">🔍</p><p className="mt-2 font-semibold">No events match your filters.</p><button className="btn mt-3" onClick={reset}>{t("Clear filters")}</button></div>
       )}

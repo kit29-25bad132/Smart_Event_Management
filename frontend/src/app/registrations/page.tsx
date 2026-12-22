@@ -4,10 +4,9 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import QrCode from "@/components/QrCode";
 import { addToCalendar } from "@/lib/calendar";
-import { getProfile } from "@/lib/local";
 import { downloadTicket } from "@/lib/ticket";
 import { cancelRegistration, getMe, myRegistrations } from "@/services/api";
-import type { Registration } from "@/lib/mocks";
+import type { Registration } from "@/lib/types";
 
 const endOf = (e: Registration["event"]) => (e.ends_at ? +new Date(e.ends_at) : +new Date(e.starts_at) + 7200000);
 
@@ -30,7 +29,7 @@ export default function Tickets() {
   useEffect(() => {
     setNow(Date.now());
     load();
-    getMe().then((m) => setWho(getProfile().name || m.email)).catch(() => {});
+    getMe().then((m) => setWho(m.full_name || m.email)).catch(() => {});
   }, []);
 
   async function cancel(id: string) {

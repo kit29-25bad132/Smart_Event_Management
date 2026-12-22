@@ -12,10 +12,12 @@ tools, and the Phase 5 work adds document-based policy and FAQ answers.
 | Phase 3 | Agent foundation is implemented. |
 | Phase 4 | Event operations agent was merged in [PR #2](https://github.com/kit29-25bad132/Smart_Event_Management/pull/2). |
 | Phase 5 | Integrated document ingestion and retrieval; approved production policies remain a deployment prerequisite. |
-| Phase 6 | Pending uncommitted integration; see [validation report](docs/PHASE6_INTEGRATION_REPORT.md) for blockers and evidence. |
+| Phase 6 | Implemented and validated locally; see [validation report](docs/PHASE6_INTEGRATION_REPORT.md) for evidence and owner actions. Production deployment/security approval remains pending. |
 
 Phase status describes implementation progress; it does not replace test
-evidence or team approval.
+evidence or team approval. The frontend is server-backed only: mock data,
+local-only registrations, fake pricing and unused draft payment/captcha routes
+were removed.
 
 ## Phase 4: Event operations assistant
 
@@ -74,8 +76,10 @@ details.
 
 For a reproducible Windows setup, copy `backend/.env.example` to
 `backend/.env`, set a random `JWT_SECRET_KEY`, install the locked dependencies,
-and run `scripts/dev-up.ps1 -Migrate`. The script only starts the two project
-PostgreSQL services and optionally applies migrations; it does not delete data.
+and run `scripts/dev-up.ps1 -Migrate`. Add `-StartApplications` when the
+supported `smart-event-phase6-api` Linux container exists; it waits for healthy
+PostgreSQL, avoids duplicate Uvicorn/frontend processes, and passes both local
+CORS origins. It does not delete data or volumes.
 Run `scripts/health-check.ps1` to check PostgreSQL, Ollama, backend and frontend
 ports. Start Ollama separately and install `nomic-embed-text` before ingesting
 documents.
@@ -100,20 +104,50 @@ the [team handover guide](docs/audits/TEAM_HANDOVER_GUIDE.md). Without it,
 those tests are skipped. Apply migrations only to a disposable, approved local
 test database; **never use production or Supabase as the test database**.
 
-## Phase 5 configuration
+## Configuration
 
 Set configuration in a local `backend/.env` file or environment variables.
-Do not commit `.env` files or share real credentials.
+Do not commit `.env` files or share real credentials. Full variable lists are
+in `backend/.env.example` and `frontend/.env.example`.
 
 - `RAG_OLLAMA_ENDPOINT` - local Ollama embeddings endpoint (default `http://localhost:11434/api/embeddings`); install `nomic-embed-text`.
-- `AGENT_MODEL_ENDPOINT` and `AGENT_MODEL` — the existing chat-completions
-  model settings used to generate answers.
-- `AGENT_MODEL_API_KEY` — optional, if the configured answer provider requires
-  a key.
+- `RAG_EMBEDDING_PROVIDER` — `ollama` (default) or `openai_compatible`; the latter requires `RAG_EMBEDDING_ENDPOINT` and `RAG_EMBEDDING_MODEL` (and optional API key).
+- `AGENT_MODEL_ENDPOINT` and `AGENT_MODEL` — the chat-completions model settings used to generate answers; deterministic confirmations, cancellations, policy questions and explicit registrations do not require a model.
+- `AGENT_MODEL_API_KEY` — optional, if the configured answer provider requires a key.
 - `RAG_MIN_SIMILARITY` — optional retrieval threshold; defaults to `0.65`.
+- `RATE_LIMIT_ENABLED` and `RATE_LIMIT_*` — in-memory per-process rate limiting. Production startup requires `RATE_LIMIT_ENABLED=true`; use a shared gateway/Redis limiter if running multiple backend replicas.
+- `TURNSTILE_ENABLED` and `TURNSTILE_SECRET_KEY` — required in production with a real Cloudflare Turnstile sitekey/secret; Cloudflare test credentials are rejected.
+- `DATABASE_USE_PGBOUNCER` — enables transaction-pooler-safe prepared statement settings; set `TRUST_PROXY_HEADERS=true` only behind a trusted proxy.
+
+Production startup validates `ENVIRONMENT=production`, JWT secret strength,
+Turnstile configuration, rate limiting and the optional hosted embedding
+provider settings. `GET /api/health` is liveness; `GET /api/ready` checks the
+database. Responses include an `X-Request-ID` and security headers. Error
+envelopes include a request id and omitted validation inputs.
 
 The PostgreSQL database must support the `vector` extension. The migration and
 RAG behavior are described in the [RAG specification](docs/rag/rag-specification.md).
+
+## Deployment and CI
+
+The repository includes production-oriented multi-stage Dockerfiles:
+
+```powershell
+docker build -t smart-event-api ./backend
+docker build -t smart-event-web ./frontend --build-arg NEXT_PUBLIC_API_URL=https://api.example.com --build-arg NEXT_PUBLIC_TURNSTILE_SITE_KEY=<public-sitekey>
+```
+
+Both images run as non-root users and expose health checks (`/api/ready` for
+the backend, `/` for the frontend). Start the backend with a reachable,
+migrated PostgreSQL database (`alembic upgrade head`) and production secrets
+supplied by the hosting secret manager; never bake secrets into images. The
+frontend `NEXT_PUBLIC_*` values are build-time settings. See
+[deployment architecture](docs/architecture/deployment-architecture.md).
+
+`.github/workflows/validation.yml` runs frontend install/audit/lint/typecheck/
+build and backend locked sync, migration and full pytest against an isolated
+pgvector service. Hosted CI execution, hosted services and production approval
+have not yet occurred and remain owner actions.
 
 ## Main project locations
 

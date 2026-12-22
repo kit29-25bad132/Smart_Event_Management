@@ -171,6 +171,35 @@ def test_confirmation_endpoint_does_not_initialize_selector(
     assert run.call_args.args[3] is None
     get_selector.assert_not_called()
 
+def test_policy_question_does_not_initialize_selector(monkeypatch):
+    user = User(id=uuid4(), role=UserRole.USER)
+    db = Mock(spec=Session)
+    monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: user)
+    monkeypatch.setitem(app.dependency_overrides, get_db, lambda: db)
+    get_selector = Mock(
+        side_effect=AssertionError("Selector must not be initialized for policy questions")
+    )
+    monkeypatch.setattr(agent, "get_selector", get_selector)
+    run = Mock(
+        return_value={
+            "intent": "policy_search",
+            "tool_results": [],
+            "final_response": "Cited policy answer [S1].",
+        }
+    )
+    monkeypatch.setattr(agent, "run_agent", run)
+
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/agent/chat",
+            json={"message": "What is the registration policy?"},
+        )
+
+    assert response.status_code == 200
+    assert run.call_args.args[3] is None
+    get_selector.assert_not_called()
+
+
 def test_http_model_adapter_parses_a_structured_call(monkeypatch):
     response = httpx.Response(200, request=httpx.Request("POST", "https://example.test"), json={
         "choices": [{"message": {"tool_calls": [{

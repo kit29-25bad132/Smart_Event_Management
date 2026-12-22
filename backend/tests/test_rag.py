@@ -15,6 +15,7 @@ from app.rag.providers import (
     EMBEDDING_DIMENSIONS,
     EMBEDDING_ENDPOINT,
     OllamaEmbeddingProvider,
+    OpenAICompatibleEmbeddingProvider,
     RagProviderError,
 )
 from app.rag import service
@@ -75,6 +76,60 @@ def test_embedding_provider_surfaces_provider_errors(monkeypatch):
 
     with pytest.raises(RagProviderError, match="Ollama embedding request failed"):
         OllamaEmbeddingProvider().embed_query("question")
+
+
+def test_openai_compatible_embedding_provider_orders_and_authenticates(monkeypatch):
+    vector_a = [1.0] + [0.0] * (EMBEDDING_DIMENSIONS - 1)
+    vector_b = [0.0, 1.0] + [0.0] * (EMBEDDING_DIMENSIONS - 2)
+    response = httpx.Response(
+        200,
+        request=httpx.Request("POST", "https://embeddings.example.test/v1/embeddings"),
+        json={
+            "data": [
+                {"index": 1, "embedding": vector_b},
+                {"index": 0, "embedding": vector_a},
+            ]
+        },
+    )
+    post = Mock(return_value=response)
+    monkeypatch.setattr(httpx, "post", post)
+    provider = OpenAICompatibleEmbeddingProvider(
+        "https://embeddings.example.test/v1/embeddings",
+        "embed-model",
+        api_key="test-key",
+        send_dimensions=True,
+    )
+
+    assert provider.embed_documents(["first", "second"]) == [vector_a, vector_b]
+    kwargs = post.call_args.kwargs
+    assert kwargs["headers"] == {"Authorization": "Bearer test-key"}
+    assert kwargs["json"] == {
+        "model": "embed-model",
+        "input": ["first", "second"],
+        "dimensions": EMBEDDING_DIMENSIONS,
+    }
+
+
+def test_openai_compatible_embedding_provider_rejects_bad_order(monkeypatch):
+    vector = [1.0] * EMBEDDING_DIMENSIONS
+    response = httpx.Response(
+        200,
+        request=httpx.Request("POST", "https://embeddings.example.test/v1/embeddings"),
+        json={
+            "data": [
+                {"index": 0, "embedding": vector},
+                {"index": 0, "embedding": vector},
+            ]
+        },
+    )
+    monkeypatch.setattr(httpx, "post", Mock(return_value=response))
+    provider = OpenAICompatibleEmbeddingProvider(
+        "https://embeddings.example.test/v1/embeddings",
+        "embed-model",
+    )
+
+    with pytest.raises(RagProviderError, match="OpenAI-compatible embedding request failed"):
+        provider.embed_documents(["first", "second"])
 
 
 def test_embedding_provider_rejects_malformed_vectors(monkeypatch):

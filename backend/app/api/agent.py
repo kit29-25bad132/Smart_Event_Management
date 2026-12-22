@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.orm import Session
 
-from app.agent.graph import POLICY_RE, run_agent
+from app.agent.graph import ACTION_RE, POLICY_RE, run_agent
 from app.agent.rag_tools import POLICY_TOOL
 from app.agent.model import ChatCompletionsSelector
 from app.core.config import get_settings
@@ -54,6 +54,7 @@ def get_selector() -> ChatCompletionsSelector:
         settings.agent_model,
         key.get_secret_value() if key else None,
         timeout=settings.agent_model_timeout_seconds,
+        max_retries=settings.agent_model_max_retries,
     )
 
 
@@ -80,6 +81,31 @@ def is_cancellation_request(message: str) -> bool:
     return bool(has_cancel and has_target and not POLICY_RE.search(message))
 
 
+def is_policy_question(message: str) -> bool:
+    return bool(POLICY_RE.search(message) and not ACTION_RE.search(message))
+
+
+def is_explicit_registration(message: str) -> bool:
+    return bool(
+        re.fullmatch(
+            r"\s*(?:register me|sign me up|enroll me|enrol me)\s+(?:for|in)\s+"
+            r"(?:event\s+)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-"
+            r"[0-9a-f]{4}-[0-9a-f]{12}\s*",
+            message,
+            re.IGNORECASE,
+        )
+    )
+
+
+def is_deterministic_request(message: str) -> bool:
+    return (
+        is_confirmation_only(message)
+        or is_cancellation_request(message)
+        or is_policy_question(message)
+        or is_explicit_registration(message)
+    )
+
+
 @router.post("/chat", response_model=AgentResponse)
 def chat(
     data: AgentRequest,
@@ -89,14 +115,8 @@ def chat(
     if data.allow_create:
         require_admin(user)
 
-    # Cancellation handling is deterministic and does not require an LLM.
-    if (
-        is_confirmation_only(data.message)
-        or is_cancellation_request(data.message)
-    ):
-        selector = None
-    else:
-        selector = get_selector()
+    # Deterministic operations must keep working when no model is configured.
+    selector = None if is_deterministic_request(data.message) else get_selector()
 
     state = run_agent(
         data.message,

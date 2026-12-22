@@ -111,6 +111,28 @@ def test_admin_venue_event_and_published_visibility(client, db_session):
     listed = client.get("/api/events"); ids = {item["id"] for item in listed.json()}
     assert listed.status_code == 200; assert published["id"] in ids; assert draft["id"] not in ids; assert client.get(f"/api/events/{draft['id']}").status_code == 404
 
+def test_admin_event_management_lists_all_statuses(client, db_session):
+    admin = _admin(db_session)
+    admin_token = client.post("/api/auth/login", json={"email": admin.email, "password": "AdminPass123!"}).json()["access_token"]
+    venue = _venue(client, admin_token)
+    published = _event(client, admin_token, venue["id"], "PUBLISHED")
+    draft = _event(client, admin_token, venue["id"], "DRAFT", start_offset_days=1)
+
+    public_ids = {item["id"] for item in client.get("/api/events").json()}
+    assert published["id"] in public_ids
+    assert draft["id"] not in public_ids
+
+    manage = client.get("/api/events/manage", headers={"Authorization": f"Bearer {admin_token}"})
+    assert manage.status_code == 200
+    managed = {item["id"]: item for item in manage.json()}
+    assert published["id"] in managed
+    assert managed[draft["id"]]["status"] == "DRAFT"
+
+    participant, _ = _register(client)
+    forbidden = client.get("/api/events/manage", headers={"Authorization": f"Bearer {participant['access_token']}"})
+    assert forbidden.status_code == 403
+
+
 def test_registration_duplicate_capacity_and_cancellation(client, db_session):
     admin = _admin(db_session); admin_token = client.post("/api/auth/login", json={"email": admin.email, "password": "AdminPass123!"}).json()["access_token"]
     event = _event(client, admin_token, _venue(client, admin_token, 2)["id"], capacity=1)
@@ -311,7 +333,16 @@ def test_saved_feedback_notifications_and_ticket_attendance_contract(client, db_
     assert notes.status_code == 200 and [n["kind"] for n in notes.json()].count("registered") == 1
     feedback = client.post("/api/feedback", headers=headers, json={"event_id": event["id"], "overall_rating": 5, "organization_rating": 4, "venue_rating": 5, "comment": "Great event"})
     assert feedback.status_code == 201
+    assert feedback.json()["event_title"] == event["title"]
+    assert feedback.json()["user_email"] == user["user"]["email"]
     assert client.post("/api/feedback", headers=headers, json={"event_id": event["id"], "overall_rating": 5, "organization_rating": 4, "venue_rating": 5, "comment": "Duplicate"}).status_code == 409
+    admin_feedback = client.get("/api/feedback", headers=admin_headers)
+    assert admin_feedback.status_code == 200
+    assert any(row["comment"] == "Great event" and row["event_title"] == event["title"] and row["user_email"] == user["user"]["email"] for row in admin_feedback.json())
+    replied = client.patch(f"/api/feedback/{feedback.json()['id']}", headers=admin_headers, json={"reply": "Thank you"})
+    assert replied.status_code == 200
+    assert replied.json()["event_title"] == event["title"]
+    assert replied.json()["reply"] == "Thank you"
     assert client.post(f"/api/tickets/{ticket.json()[0]['public_code']}/check-in", headers=headers).status_code == 403
     assert client.post(f"/api/tickets/{ticket.json()[0]['public_code']}/check-in", headers=admin_headers).status_code == 200
     assert client.post(f"/api/tickets/{ticket.json()[0]['public_code']}/check-in", headers=admin_headers).status_code == 409

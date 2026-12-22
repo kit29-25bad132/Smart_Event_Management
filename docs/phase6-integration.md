@@ -54,14 +54,13 @@ and answers use 30-second per-call timeouts. Multi-call requests can take longer
 Timeouts produce truthful failures; cold models can exceed these limits.
 
 Use a non-placeholder JWT secret of at least 32 characters. Match the browser
-origin exactly in `BACKEND_CORS_ORIGINS`. The current local file only allows
-`http://localhost:3001`; using `127.0.0.1:3001` failed browser validation until the
-browser used localhost. The example includes both origins. Set
-`NEXT_PUBLIC_USE_MOCKS=false` and `NEXT_PUBLIC_API_URL=http://127.0.0.1:8001`.
-Production requires real Cloudflare Turnstile credentials; validation used
-TURNSTILE_ENABLED=false in an isolated container, and browser fixture tokens.
-A separate real siteverify call with Cloudflare public test credentials passed;
-production-domain/challenge verification remains untested.
+origin exactly in `BACKEND_CORS_ORIGINS`. The example includes both loopback
+origins. The frontend is server-backed only and reads
+`NEXT_PUBLIC_API_URL=http://127.0.0.1:8001` (the former mock-data switch was
+removed). Production requires real Cloudflare Turnstile credentials; validation
+used TURNSTILE_ENABLED=false in an isolated container, and browser fixture
+tokens. A separate real siteverify call with Cloudflare public test credentials
+passed; production-domain/challenge verification remains untested.
 
 ```powershell
 # Repository root
@@ -125,9 +124,10 @@ uv run python scripts/validate_phase6_migration.py
 # backend; set a valid test JWT and safe TEST_DATABASE_URL
 uv run python -m pytest -q
 # frontend
+npm run lint
 npm run typecheck
 npm run build
-npm audit
+npm audit --audit-level=high
 $env:E2E_FRONTEND_URL='http://localhost:3001'
 # Supply credentials for a dedicated admin in an isolated database.
 npx playwright test
@@ -136,10 +136,10 @@ npx playwright test
 npx playwright test --config playwright.live.config.ts
 ```
 
-There is no repository lint script/configuration. The live test is separated by
-configuration from deterministic browser regressions; its failures are reported
-separately, not suppressed. The backend tests use mocked model providers unless
-explicitly described as live in the report.
+`npm run lint` uses the committed ESLint 10 flat configuration. The live test is
+separated by configuration from deterministic browser regressions; its failures
+are reported separately, not suppressed. Backend tests use mocked model
+providers unless explicitly described as live in the report.
 
 The assistant API is stateless between requests. UI history is account-scoped
 local display history, not server-side model memory. Old shared `chats` history
@@ -147,8 +147,8 @@ is deliberately not imported into a user's private history. History remains
 local browser data; this is not an encryption boundary against someone with
 access to browser storage.
 
-Phase 7: approved policy corpus, retrieval/groundedness quality targets, robust
-intent and conditional-action handling, user/session observability, model latency,
-accessibility, and a configured lint workflow. Phase 8: resolve dependency
-advisories, production secrets/Turnstile, deployment/CI, monitoring, backup and
-rollout rehearsal. Supabase integration remains outside this task.
+Remaining owner actions: approved policy corpus and groundedness evaluation,
+production secrets/Turnstile, hosted deployment and CI execution, monitoring,
+backup and rollout rehearsal, risk acceptance for four transitive `orjson`
+advisories, and admin-fixture browser coverage. Supabase integration remains
+outside this task.

@@ -3,7 +3,7 @@ import { useT } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import EventCard from "@/components/EventCard";
 import { chat, getEvents, getMe } from "@/services/api";
-import type { EventItem } from "@/lib/mocks";
+import type { EventItem } from "@/lib/types";
 
 type Step = { tool: string; status: string };
 type Msg = { id: string; me: boolean; text: string; at: number; steps?: Step[]; failed?: boolean };

@@ -12,6 +12,9 @@ def create(data: EventCreate, db: Session = Depends(get_db), user: User = Depend
 @router.get("", response_model=list[EventOut])
 def search(q: str | None = None, status: EventStatus | None = None, venue_id: UUID | None = None, page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100), db: Session = Depends(get_db)):
     items, _ = event_service.search(db, q, status, venue_id, page, page_size); return items
+@router.get("/manage", response_model=list[EventOut])
+def manage(q: str | None = None, status: EventStatus | None = None, venue_id: UUID | None = None, page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100), db: Session = Depends(get_db), _: User = Depends(require_admin)):
+    items, _ = event_service.search(db, q, status, venue_id, page, page_size, include_all=True); return items
 @router.get("/{event_id}", response_model=EventOut)
 def get(event_id: UUID, db: Session = Depends(get_db)): return event_service.get(db, event_id)
 @router.patch("/{event_id}", response_model=EventOut)

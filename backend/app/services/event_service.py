@@ -93,8 +93,8 @@ def create(db: Session, data, creator_id):
         raise
 
 
-def search(db, q=None, status=None, venue_id=None, page=1, page_size=20):
-    stmt = select(Event).where(Event.status == EventStatus.PUBLISHED)
+def search(db, q=None, status=None, venue_id=None, page=1, page_size=20, include_all=False):
+    stmt = select(Event) if include_all else select(Event).where(Event.status == EventStatus.PUBLISHED)
 
     if q:
         stmt = stmt.where(Event.title.ilike(f"%{q}%"))

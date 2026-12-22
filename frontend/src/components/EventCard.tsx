@@ -3,9 +3,7 @@ import { useT } from "@/lib/i18n";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { categoryOf, styleOf } from "@/lib/categories";
-import { priceFrom } from "@/lib/pricing";
-import { savedIds } from "@/components/EventPass";
-import type { EventItem } from "@/lib/mocks";
+import type { EventItem } from "@/lib/types";
 import { getSavedEventIds, removeSavedEvent, saveEvent } from "@/services/api";
 
 export default function EventCard({ event, onSave }: { event: EventItem; onSave?: () => void }) {
@@ -16,13 +14,15 @@ export default function EventCard({ event, onSave }: { event: EventItem; onSave?
   const taken = event.registered;
   const full = taken !== undefined && taken >= event.capacity;
   const [saved, setSaved] = useState(false);
-  useEffect(() => { getSavedEventIds().then((ids) => { localStorage.setItem("saved", JSON.stringify(ids)); setSaved(ids.includes(event.id)); }).catch(() => setSaved(savedIds().includes(event.id))); }, [event.id]);
+  useEffect(() => { getSavedEventIds().then((ids) => setSaved(ids.includes(event.id))).catch(() => setSaved(false)); }, [event.id]);
   async function toggle() {
-    const rest = savedIds().filter((i) => i !== event.id);
-    if (saved) await removeSavedEvent(event.id); else await saveEvent(event.id);
-    localStorage.setItem("saved", JSON.stringify(saved ? rest : [...rest, event.id]));
-    setSaved(!saved);
-    onSave?.();
+    try {
+      if (saved) await removeSavedEvent(event.id); else await saveEvent(event.id);
+      setSaved(!saved);
+      onSave?.();
+    } catch {
+      setSaved(saved);
+    }
   }
   return (
     <article className="card card-lift group flex flex-col overflow-hidden !p-0">
@@ -30,7 +30,7 @@ export default function EventCard({ event, onSave }: { event: EventItem; onSave?
         <div aria-hidden className="absolute inset-0 transition-transform duration-500 group-hover:scale-110" style={{ background: `linear-gradient(135deg, ${c.from}, ${c.to})` }} />
         <span className="absolute right-3 top-1 text-6xl opacity-30" aria-hidden>{c.icon}</span>
         <span className="badge relative !bg-white/25 !text-white">{t(cat)}</span>
-        <span className="absolute bottom-3 right-3 rounded-full bg-marigold px-3 py-1 text-xs font-bold text-ink">{priceFrom(event)}</span>
+        <span className="absolute bottom-3 right-3 rounded-full bg-marigold px-3 py-1 text-xs font-bold text-ink">Free</span>
         <button onClick={toggle} aria-label="Save event" aria-pressed={saved} className="absolute left-3 top-2 text-2xl">{saved ? "♥" : "♡"}</button>
       </div>
       <div className="flex flex-1 flex-col gap-2 p-4">

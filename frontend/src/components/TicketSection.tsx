@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { register } from "@/services/api";
-import type { EventItem } from "@/lib/mocks";
+import type { EventItem } from "@/lib/types";
 
 export default function TicketSection({ event, signedIn, registered, full }: { event: EventItem; signedIn: boolean | null; registered: boolean; full: boolean }) {
   const router = useRouter();

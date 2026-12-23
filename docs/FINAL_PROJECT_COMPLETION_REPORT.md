@@ -12,8 +12,8 @@ The application now satisfies the local roadmap scope for an eight-week Agentic
 AI Smart Event Management project: authenticated event/venue/registration
 workflows, a bounded LangGraph agent with controlled tools, RAG policy answers
 with citations, server-backed frontend, persisted agent/audit observability, AI
-evaluation, guardrail coverage, tests, Docker/CI preparation, and documentation.
-No hosted deployment or remote CI run is claimed.
+evaluation, guardrail coverage, tests, Docker/CI validation, and documentation.
+No hosted deployment is claimed; remote GitHub Actions CI passed on 2026-12-23.
 
 ## 2. Completed scope
 
@@ -43,6 +43,8 @@ No hosted deployment or remote CI run is claimed.
   - public venue list/detail reads; availability stays authenticated
   - SQL-injection-shaped search strings are treated literally and covered by a
     real-PostgreSQL regression
+  - `pypdf` `CVE-2026-150312` remediated via `pypdf>=7.2,<8` (locked `7.4.2`);
+    latest audit leaves only transitive `orjson==3.13.0` advisories
   - request IDs, security headers, rate-limit envelopes, validation sanitization,
     production config guards, DB timeouts/pool options from prior phases retained
 
@@ -107,9 +109,9 @@ No hosted deployment or remote CI run is claimed.
   workflow, RAG policy answers from indexed documents, dashboard/chat, logged
   runs/tool calls/latency/errors, and automated unit/integration/guardrail/E2E
   coverage.
-- **Containerization/CI/deployment:** Docker/CI artifacts prepared; latest
-  observability changes require an image rebuild/re-smoke before release; hosted
-  deployment and remote CI are not complete.
+- **Containerization/CI/deployment:** Docker images rebuilt and smoke-tested
+  after observability changes; remote GitHub Actions CI passed on
+  `integration/phase6`; hosted deployment remains incomplete.
 - **Non-functional security/reliability:** strong local coverage; production
   remains blocked by unresolved transitive `orjson` advisories and unprovisioned
   hosted secrets/Turnstile/operations controls.
@@ -121,28 +123,29 @@ See `docs/REQUIREMENTS_TRACEABILITY_MATRIX.md` and
 
 | Check | Latest measured result |
 |---|---|
-| Backend full suite (`uv run python -m pytest -q`, disposable PostgreSQL) | **128 passed in 27.53s** |
+| Backend full suite (`uv run python -m pytest -q`, disposable PostgreSQL) | **128 passed in 30.45s** |
 | Deterministic AI evaluation | **66/66 passed (100%)** |
 | Live local-model routing smoke subset | **10/10 passed (100%)**; 8 real selector calls |
 | Guardrail suite | **28 adversarial tests passing** (included in 128) |
 | Frontend lint/typecheck/build | Passed; 22 routes |
 | Playwright E2E | **7 passed** against local API/web and disposable DB |
 | Migration head | `0006_observability` |
-| Docker smoke after latest changes | **Not rerun yet**; prior images/smoke recorded in Phase 6 report |
+| Remote GitHub Actions CI | **Passed** run `51322771451` (frontend 25s, backend 39s) |
+| Docker smoke after latest changes | API `/api/ready` 200 as non-root `app`; web `/` 200 as non-root `node`; security headers present; smoke containers removed |
 
 ## 5. Open blockers (not hidden)
 
 1. Transitive `orjson==3.13.0` advisories need owner risk acceptance or patched
    upstream/framework.
 2. Hosted PostgreSQL/Supabase, FastAPI, LLM/embedding provider, Vercel frontend,
-   production secrets/Turnstile, and remote GitHub Actions execution.
+   and production secrets/Turnstile.
 3. Production staging acceptance, backup/restore drill, multi-replica rate
    limiting, monitoring, and approved policy corpus/retrieval-quality evaluation.
-4. Rebuild/re-smoke Docker artifacts after the observability continuation.
 
-## 6. Repository state at report creation
+## 6. Repository state at report update
 
-All continuation changes are in the working tree on `integration/phase6` and
-must be reviewed/committed/pushed to the existing draft PR. No merge to `main`
-was performed. The separate `feature/supabase-integration` branch was not
-merged.
+Changes were committed and pushed to `origin/integration/phase6` (commits
+`5dad1e2`, `2875101`), and draft PR #8 was opened for this branch. Remote CI
+passed. Existing draft PR #7 is from `soniya-phase5-rag` and was not updated or
+merged. No merge to `main` was performed. The separate
+`feature/supabase-integration` branch was not merged.

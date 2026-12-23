@@ -546,15 +546,15 @@ by Application Control; use an approved runtime or the reviewed Linux setup.
 
 | Check | Result |
 |---|---|
-| Backend full suite (native Windows via `uv`, disposable PostgreSQL test DB on 127.0.0.1:5434 at Alembic head) | **99 passed, 0 failed, 0 skipped** |
-| Backend `uv lock --check` and `pip check` | Passed |
+| Backend full suite (native Windows via `uv`, disposable PostgreSQL test DB on 127.0.0.1:5434 at Alembic head) | **128 passed in 30.45s** after continuation hardening/evaluation additions |
+| Backend `uv lock --check` and `uv pip check` | Passed |
 | Frontend `npm run lint`, `npm run typecheck`, `npm run build` | Passed; 22 routes |
 | Frontend `npm audit --audit-level=high` | **0 vulnerabilities** |
 | Docker `backend/Dockerfile` build | Passed |
 | Docker `frontend/Dockerfile` build | Passed |
 | Backend image smoke test | Container ran as `uid=100(app)`; `/api/ready` returned HTTP 200 against the disposable migrated DB; no `Server` header; healthcheck validated |
 | Frontend image smoke test | Container returned HTTP 200; healthy; security headers present; `camera=(self)`; no `X-Powered-By` |
-| Hosted GitHub Actions run | **Not run** |
+| Hosted GitHub Actions run | **Passed** run `51322771451` (frontend 25s, backend 39s) |
 
 The test database used for the 99-test run was
 `local_validation_20261222` on the isolated test PostgreSQL container; the
@@ -566,15 +566,17 @@ locally; no hosted deployment occurred.
 
 - Four transitive `orjson==3.13.0` advisories (PYSEC-2026-4403 through
   PYSEC-2026-4406) remain unresolved; security risk acceptance or an upstream
-  fixed release is required.
+  fixed release is required. `pypdf` `CVE-2026-150312` was remediated by locking
+  `pypdf 7.4.2`.
 - Provision real production Cloudflare Turnstile keys, strong JWT secret,
   production database, migrations and secrets in the hosting environment.
-- Run the GitHub Actions workflow and complete hosted/staging deployment.
-- Provide an isolated admin fixture password to enable the remaining admin
-  Playwright tests; run Playwright against the final frontend/backend.
+- Remote GitHub Actions CI passed run `51322771451`; complete hosted/staging
+  deployment and acceptance.
+- Admin Playwright coverage now passes with a disposable isolated admin (7
+  passed); create a dedicated staging admin via an approved secret process.
 - Validate Ollama or approved hosted embedding/answer models and an approved
   policy corpus in the target environment.
 - Rate limiting is in-memory per process; use a shared gateway/store for
   multi-replica production deployments.
-- Changes from this continuation are uncommitted in the working tree for
-  owner review and commit.
+- Continuation changes were committed and pushed to `integration/phase6`
+  (draft PR #8) after local validation.

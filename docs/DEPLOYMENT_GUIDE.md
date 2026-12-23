@@ -146,15 +146,18 @@ docker build -t smart-event-web:local --build-arg NEXT_PUBLIC_API_URL=http://127
 - Frontend image: multi-stage Next build, non-root `node` user, `/` healthcheck,
   copied `next.config.ts` for runtime security headers. Supply the production
   public API URL and Turnstile site key as build args.
-- Rebuild images after the latest observability changes and re-run smoke tests
-  before promotion.
+- Latest images were rebuilt after the observability changes and smoke-tested:
+  backend `/api/ready` returned HTTP 200 as non-root `app`; frontend `/` returned
+  HTTP 200 as non-root `node`; security headers were present; smoke containers
+  were removed.
 
 GitHub Actions: `.github/workflows/validation.yml` runs frontend install/audit/
 lint/typecheck/build and backend locked sync/migration/pytest against an isolated
 `pgvector/pgvector:0.8.0-pg16` service. It is configured for pull requests,
-pushes to `integration/phase6`/`main`, and manual dispatch. It has **not** been
-run on GitHub-hosted infrastructure from this workspace; check the PR checks
-after pushing.
+pushes to `integration/phase6`/`main`, and manual dispatch. Remote run
+`51322771451` passed on `integration/phase6` (frontend 25s, backend 39s). A later
+CI fix changed the dependency check to `uv pip check` so the locked project
+environment, not runner system packages, is validated.
 
 ## 6. Hosted deployment owner checklist
 
@@ -173,8 +176,9 @@ after pushing.
 4. **Frontend hosting (e.g. Vercel)**: set `NEXT_PUBLIC_API_URL` to the hosted
    HTTPS API origin and real Turnstile site key, deploy, and verify CSP/security
    headers, login, CORS, and AI chat.
-5. **GitHub Actions / branch protection**: push and confirm CI checks pass;
-   require review before merging to `main`.
+5. **GitHub Actions / branch protection**: remote CI passes for
+   `integration/phase6` (draft PR #8); require review and checks before merging
+   to `main`.
 6. **Operations**: configure TLS, backups/restore tests, centralized logs/metrics/
    alerts, shared rate limiting for multiple replicas, and secrets rotation.
 7. **Release gate**: review and accept residual `orjson` advisories or adopt a

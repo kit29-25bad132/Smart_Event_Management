@@ -90,8 +90,9 @@ semantic prompt injection.
    provider API keys must be provisioned by the deployment owner. Local validation
    used TURNSTILE_ENABLED=false and disposable values.
 3. **Hosted deployment and acceptance**: hosted database, API, LLM/embedding
-   provider, Vercel frontend, remote GitHub Actions run, backups/monitoring, and
-   staging penetration/load checks are not performed in this workspace.
+   provider, Vercel frontend, backups/monitoring, and staging penetration/load
+   checks are not performed in this workspace. Remote GitHub Actions CI passed
+   run `51322771451` on `integration/phase6`.
 4. **Rate limiting** is in-process memory per replica; production multi-replica
    deployments should move limits to a shared gateway/store.
 5. **RAG groundedness corpus**: an approved policy corpus and a larger semantic
@@ -105,9 +106,11 @@ semantic prompt injection.
 ## 4. Verification commands run
 
 - Backend full suite on disposable PostgreSQL at head `0006_observability`:
-  `128 passed in 27.53s`.
+  `128 passed in 30.45s`; remote CI run `51322771451` also passed.
 - Frontend: `npm run lint`, `npm run typecheck`, `npm run build` (22 routes).
 - Browser E2E: `7 passed` against local API/frontend and disposable DB.
 - AI evaluation: deterministic `66/66`; live local routing `10/10`.
-- Earlier Docker image builds/smoke tests were completed before this
-  observability continuation; rebuild and re-smoke before release.
+- Docker images rebuilt after observability changes and smoke-tested: API
+  `/api/ready` 200 as non-root `app`, web `/` 200 as non-root `node`, security
+  headers present; smoke containers removed afterward.
+- CI dependency check fixed to `uv pip check`; remote frontend/backend jobs pass.

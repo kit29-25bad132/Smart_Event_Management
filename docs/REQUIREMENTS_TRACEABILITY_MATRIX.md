@@ -34,9 +34,9 @@ owner action required; **DEFERRED** = outside current release scope.
 | §17 Week 3-4 agent/event operations | LLM/tool calling/LangGraph, all event/venue/registration tools, multi-step | PASS (local) | Tools + graph + deterministic/live routing evaluations + guardrails | Production model/provider |
 | §17 Week 5-6 RAG + agent/RAG | Policy corpus, embeddings/pgvector, policy tool, routing, hybrid tests | PASS (local) / PARTIAL (content) | RAG implementation + hybrid tests; local Ollama validated | Approved corpus/recall evaluation |
 | §17 Week 7 frontend & observability | Login/dashboard/events/registrations/chat; agent/tool/latency/errors | PASS (local) | Frontend routes, persisted observability, admin activity UI, E2E | Hosted frontend |
-| §17 Week 8 testing & deployment | Unit/integration/agent/RAG/API/E2E, errors, Docker, deploy | PARTIAL / BLOCKED | 128 backend tests, E2E 7/7, AI evaluations, Dockerfiles/CI prepared; prior Docker smoke; hosted items open | Rebuild/re-smoke latest images; run remote CI; hosted deploy/acceptance |
+| §17 Week 8 testing & deployment | Unit/integration/agent/RAG/API/E2E, errors, Docker, deploy | PASS (local + remote CI) / BLOCKED (hosted) | 128 backend tests in 30.45s, E2E 7/7, AI evaluations, Dockerfiles rebuilt/smoke-tested, remote CI run `51322771451` passed | Hosted deploy/acceptance |
 | §19-21 MVP/demo/multi-step | Complete natural-language workflow, demo scenario, multi-step bounded | PASS (local) | `docs/FINAL_DEMO_GUIDE.md`; search→register multi-step tests/live pass; hybrid policy/action pass | Live demo needs local models/approved corpus |
-| §24 Definition of Done | Secure roles, admin ops, validation, registration, agent tools/multi-step, RAG, dashboard/chat, logging, tests, containerized | PASS (local) / BLOCKED (hosted) | All local evidence above | Production deployment, security acceptance, remote CI |
+| §24 Definition of Done | Secure roles, admin ops, validation, registration, agent tools/multi-step, RAG, dashboard/chat, logging, tests, containerized | PASS (local) / BLOCKED (hosted) | All local evidence above; remote CI passed | Production deployment, security acceptance |
 
 ## Traceability notes
 
@@ -50,6 +50,7 @@ owner action required; **DEFERRED** = outside current release scope.
   `backend/tests/test_guardrails.py`, `backend/tests/test_integration_postgres.py`.
 - Deployment evidence/owner checklist: `docs/DEPLOYMENT_GUIDE.md`,
   `docs/REMAINING_BLOCKERS.md`, `.github/workflows/validation.yml`,
-  `backend/Dockerfile`, `frontend/Dockerfile`.
+  `backend/Dockerfile`, `frontend/Dockerfile`; remote CI run `51322771451`
+  passed on `integration/phase6`; latest Docker images rebuilt and smoke-tested.
 - No formal stakeholder acceptance or production sign-off is implied by local
   PASS statuses.

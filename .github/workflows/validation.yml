@@ -57,7 +57,7 @@ jobs:
           version: "0.13.6"
       - run: uv sync --locked --extra dev
       - run: uv lock --check
-      - run: uv run pip check
+      - run: uv pip check
       - run: uv run alembic upgrade head
         env:
           JWT_SECRET_KEY: ci-disposable-test-secret-0123456789abcdef

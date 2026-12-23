@@ -6,6 +6,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
+COPY vendor ./vendor
 RUN pip install --no-cache-dir uv \
     && uv sync --locked --no-dev \
     && addgroup --system app \

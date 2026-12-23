@@ -53,25 +53,21 @@ export const signUp = async (email: string, password: string, turnstileToken: st
   localStorage.setItem("token", r.access_token);
 };
 
-async function runChat(message: string): Promise<ChatReply> {
-  const r = await http<{ intent: string | null; tool_results: Record<string, unknown>[]; final_response: string }>("/api/agent/chat", "POST", { message });
+async function runChat(message: string, sessionId?: string): Promise<ChatReply> {
+  const r = await http<{ intent: string | null; tool_results: Record<string, unknown>[]; final_response: string; run_id?: string | null; session_id?: string | null }>("/api/agent/chat", "POST", { message, ...(sessionId ? { session_id: sessionId } : {}) });
   const steps = (r.tool_results ?? []).map((t) => ({ tool: String(t.tool ?? t.name ?? t.tool_name ?? "tool"), status: t.error || t.ok === false ? "failed" : "done" }));
-  return { reply: r.final_response, steps, intent: r.intent ?? undefined };
+  return { reply: r.final_response, steps, intent: r.intent ?? undefined, runId: r.run_id ?? undefined, sessionId: r.session_id ?? undefined };
 }
 
-export type Run = { request: string; reply: string; ms: number; ok: boolean };
-export const runs: Run[] = [];
-export async function chat(message: string): Promise<ChatReply> {
-  const start = Date.now();
-  try {
-    const r = await runChat(message);
-    runs.unshift({ request: message, reply: r.reply, ms: Date.now() - start, ok: true });
-    return r;
-  } catch (e) {
-    runs.unshift({ request: message, reply: (e as Error).message, ms: Date.now() - start, ok: false });
-    throw e;
-  }
+export async function chat(message: string, sessionId?: string): Promise<ChatReply> {
+  return runChat(message, sessionId);
 }
+
+export type AgentToolTrace = { id: string; tool_name: string; arguments?: Record<string, unknown> | null; result?: Record<string, unknown> | null; status: string; error_message?: string | null; latency_ms: number; created_at: string };
+export type AgentRun = { id: string; session_id: string; user_id: string; request_id?: string | null; user_message: string; intent?: string | null; status: string; final_response?: string | null; error_message?: string | null; provider?: string | null; model?: string | null; latency_ms: number; prompt_tokens?: number | null; completion_tokens?: number | null; created_at: string; tool_calls: AgentToolTrace[] };
+export const getAgentRuns = async (limit = 20): Promise<{ items: AgentRun[]; total: number }> => http(`/api/agent/runs?limit=${limit}`);
+export type AuditLogEntry = { id: string; user_id?: string | null; action: string; resource_type: string; resource_id?: string | null; outcome: string; request_id?: string | null; details?: Record<string, unknown> | null; created_at: string };
+export const getAuditLogs = async (limit = 50): Promise<{ items: AuditLogEntry[]; total: number }> => http(`/api/audit-logs?limit=${limit}`);
 
 export type Venue = { id: string; name: string; location: string; capacity: number };
 export const getRole = async (): Promise<string> => token() ? (await http<{ role: string }>("/api/auth/me")).role.toUpperCase() : "";

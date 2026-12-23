@@ -72,7 +72,7 @@ export default function Assistant() {
     else add(cid, { id: uid(), me: true, text: message, at: Date.now() });
     setText(""); setBusy(true);
     try {
-      const r = await chat(message);
+      const r = await chat(message, cid);
       add(cid, { id: uid(), me: false, text: r.reply, at: Date.now(), steps: r.steps });
     } catch (err) {
       add(cid, { id: uid(), me: false, text: (err as Error).message || "Something went wrong.", at: Date.now(), failed: true });

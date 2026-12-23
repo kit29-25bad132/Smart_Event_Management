@@ -81,7 +81,12 @@ databases. Do not run upgrade blindly against the current application database.
 
 The single revision chain is:
 `0001_initial_schema -> 0002_knowledge_rag -> 0003_application_persistence ->
-0004_avatar_text -> 0005_ollama_vectors`.
+0004_avatar_text -> 0005_ollama_vectors -> 0006_observability`.
+
+`0006_observability` adds persisted agent sessions/runs, tool-call traces,
+audit logs, indexes, and venue/event/feedback check constraints. Observability
+payloads redact secret-like fields and document `excerpt`/`content` values.
+Admin listing endpoints are `GET /api/agent/runs` and `GET /api/audit-logs`.
 
 The incoming, unapplied file `0003_ollama_768.py` now declares revision
 `0005_ollama_vectors` after `0004_avatar_text`. It adds nullable
@@ -141,11 +146,12 @@ separated by configuration from deterministic browser regressions; its failures
 are reported separately, not suppressed. Backend tests use mocked model
 providers unless explicitly described as live in the report.
 
-The assistant API is stateless between requests. UI history is account-scoped
-local display history, not server-side model memory. Old shared `chats` history
-is deliberately not imported into a user's private history. History remains
-local browser data; this is not an encryption boundary against someone with
-access to browser storage.
+The assistant model context is stateless between requests. A client-supplied
+`session_id` only groups persisted observability runs; it is not model memory or
+a conversation transcript. UI history remains account-scoped local display
+history. Old shared `chats` history is deliberately not imported into a user's
+private history. History remains local browser data; this is not an encryption
+boundary against someone with access to browser storage.
 
 Remaining owner actions: approved policy corpus and groundedness evaluation,
 production secrets/Turnstile, hosted deployment and CI execution, monitoring,

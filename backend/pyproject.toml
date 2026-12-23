@@ -16,7 +16,7 @@ dependencies = [
     "langgraph>=1,<2",
     "httpx>=0.28,<1",
     "pgvector>=0.4,<1",
-    "pypdf>=5,<7",
+    "pypdf>=7.2,<8",
     "python-multipart>=0.0.20,<1",
 ]
 

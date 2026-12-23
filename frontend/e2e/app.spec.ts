@@ -276,7 +276,7 @@ test.describe("Smart Event Management browser acceptance", () => {
     const publicPage = await publicContext.newPage();
     await publicPage.route("**/api/events*", (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "Controlled backend failure" }) }));
     await publicPage.goto("/events");
-    await expect(publicPage.getByText("Request failed (503)", { exact: true })).toBeVisible();
+    await expect(publicPage.getByText("Controlled backend failure", { exact: true })).toBeVisible();
     await publicContext.close();
 
     const api = await requestFactory.newContext({ baseURL: API });

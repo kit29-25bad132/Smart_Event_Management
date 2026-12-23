@@ -3,7 +3,7 @@ import mimetypes
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -26,6 +26,7 @@ from app.schemas.knowledge import (
     KnowledgeDocumentOut,
     KnowledgeQuestion,
 )
+from app.services.observability_service import record_audit, request_id_from
 
 router = APIRouter(prefix="/api/rag", tags=["knowledge"])
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
@@ -37,6 +38,7 @@ MAX_UPLOAD_BYTES = 5 * 1024 * 1024
     status_code=201,
 )
 async def upload_document(
+    request: Request,
     file: Annotated[UploadFile, File()],
     source: Annotated[str, Form(min_length=1, max_length=500)],
     title: Annotated[str | None, Form(max_length=200)] = None,
@@ -88,6 +90,19 @@ async def upload_document(
             "The knowledge embedding provider failed",
         ) from exc
 
+    record_audit(
+        db,
+        user=user,
+        action="knowledge.upload",
+        resource_type="knowledge_document",
+        resource_id=document.id,
+        request_id=request_id_from(request),
+        details={
+            "title": document.title,
+            "chunk_count": len(document.chunks),
+            "version": document.version,
+        },
+    )
     return KnowledgeDocumentOut(
         id=document.id,
         source=document.source,
@@ -104,12 +119,22 @@ async def upload_document(
 )
 def remove_document(
     document_id: UUID,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     require_admin(user)
 
     document = deactivate_document(db, document_id)
+    record_audit(
+        db,
+        user=user,
+        action="knowledge.deactivate",
+        resource_type="knowledge_document",
+        resource_id=document.id,
+        request_id=request_id_from(request),
+        details={"title": document.title},
+    )
 
     return KnowledgeDocumentOut(
         id=document.id,

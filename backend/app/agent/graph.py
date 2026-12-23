@@ -4,6 +4,7 @@
 import json
 import logging
 import re
+import time
 from typing import Protocol, TypedDict
 from uuid import UUID
 
@@ -56,6 +57,7 @@ class AgentState(TypedDict):
     intent: str | None
     tool_calls: list[ToolCall]
     tool_results: list[dict]
+    tool_traces: list[dict]
     retrieved_documents: list[dict]
     final_response: str
 
@@ -100,16 +102,39 @@ def _schemas(tool_names: list[str]) -> list[dict]:
     ]
 
 
+def _trace(
+    call: ToolCall,
+    *,
+    result: dict | None,
+    error: str | None,
+    status: str,
+    started: float,
+) -> dict:
+    return {
+        "tool_name": call.name,
+        "arguments": call.arguments,
+        "result": result,
+        "status": status,
+        "error_message": error,
+        "latency_ms": int((time.perf_counter() - started) * 1000),
+    }
+
+
 def _execute_call(
     call: ToolCall,
     user: User,
     db: Session,
     available: dict,
-) -> tuple[dict | None, str | None]:
+) -> tuple[dict | None, str | None, dict]:
     """Validate and execute one authorised tool."""
 
+    started = time.perf_counter()
+
     if call.name not in available:
-        return None, "That operation is unavailable for this request."
+        error = "That operation is unavailable for this request."
+        return None, error, _trace(
+            call, result=None, error=error, status="REJECTED", started=started
+        )
 
     schema, execute, _ = available[call.name]
 
@@ -124,25 +149,36 @@ def _execute_call(
             if error["loc"]
         )
 
-        return None, (
+        error = (
             "Please provide valid details "
             f"({fields or 'check the supplied values'})."
+        )
+        return None, error, _trace(
+            call, result=None, error=error, status="REJECTED", started=started
         )
 
     # Execute the selected business or RAG tool.
     try:
         result = execute(db, user, arguments)
-        return result, None
+        return result, None, _trace(
+            call, result=result, error=None, status="COMPLETED", started=started
+        )
 
     except HTTPException as exc:
         db.rollback()
-        return None, str(exc.detail)
+        error = str(exc.detail)
+        return None, error, _trace(
+            call, result=None, error=error, status="FAILED", started=started
+        )
 
     except RagProviderError:
         logger.exception("RAG provider failure")
-        return None, (
+        error = (
             "The knowledge service is temporarily unavailable. "
             "Please try again later."
+        )
+        return None, error, _trace(
+            call, result=None, error=error, status="FAILED", started=started
         )
 
     except SQLAlchemyError:
@@ -153,9 +189,12 @@ def _execute_call(
             call.name,
         )
 
-        return None, (
+        error = (
             "The service could not verify the outcome. "
             "Please check before retrying."
+        )
+        return None, error, _trace(
+            call, result=None, error=error, status="FAILED", started=started
         )
 
 
@@ -229,6 +268,7 @@ def _run_business_agent(
         "intent": None,
         "tool_calls": [],
         "tool_results": [],
+        "tool_traces": [],
         "retrieved_documents": [],
         "final_response": "",
     }
@@ -250,12 +290,13 @@ def _run_business_agent(
         state["intent"] = call.name
         state["tool_calls"] = [call]
 
-        result, error = _execute_call(
+        result, error, trace = _execute_call(
             call,
             user,
             db,
             cancellation_tools,
         )
+        state["tool_traces"] = [trace]
 
         if error:
             state["final_response"] = error
@@ -471,7 +512,8 @@ def _run_business_agent(
                 return {
                     "final_response": (
                         "I couldn't determine the required operation. "
-                        "Please provide the necessary details."
+                        "I can help with finding events, checking venues, "
+                        "registrations, or event policies."
                     )
                 }
         # Ensure the selected tool is authorised.
@@ -544,7 +586,7 @@ def _run_business_agent(
 
         call = current["tool_calls"][-1]
 
-        result, error = _execute_call(
+        result, error, trace = _execute_call(
             call,
             user,
             db,
@@ -554,10 +596,12 @@ def _run_business_agent(
         if error:
             return {
                 "final_response": error,
+                "tool_traces": current["tool_traces"] + [trace],
             }
 
         return {
             "tool_results": current["tool_results"] + [result],
+            "tool_traces": current["tool_traces"] + [trace],
         }
 
     # -----------------------------------------------------
@@ -602,7 +646,14 @@ def _run_business_agent(
         # RAG policy answer with verified citations.
         if call.name == "ask_policy":
 
-            answer = result["answer"]
+            answer = re.sub(
+                r"\bCONFIRM\s+CANCEL\s+(EVENT|REGISTRATION)\b",
+                lambda match: (
+                    f"confirmation command for {match.group(1).lower()}"
+                ),
+                result["answer"],
+                flags=re.IGNORECASE,
+            )
             citations = result.get("citations", [])
 
             if citations:
@@ -823,6 +874,7 @@ def run_agent(
     business["intent"] = "hybrid"
     business["tool_calls"] = policy_state["tool_calls"] + business["tool_calls"]
     business["tool_results"] = policy_state["tool_results"] + business["tool_results"]
+    business["tool_traces"] = policy_state["tool_traces"] + business["tool_traces"]
     business["retrieved_documents"] = policy_state["retrieved_documents"]
     policy_response = re.sub(
         r"(?:However, )?I cannot register you[^.]*\.|"

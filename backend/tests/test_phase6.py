@@ -17,8 +17,8 @@ from app.rag.providers import ChatCompletionsAnswerGenerator, OllamaEmbeddingPro
 
 def test_migration_has_one_forward_head():
     scripts = ScriptDirectory.from_config(Config("alembic.ini"))
-    assert scripts.get_heads() == ["0005_ollama_vectors"]
-    assert scripts.get_revision("0005_ollama_vectors").down_revision == "0004_avatar_text"
+    assert scripts.get_heads() == ["0006_observability"]
+    assert scripts.get_revision("0006_observability").down_revision == "0005_ollama_vectors"
 
 
 def test_generator_does_not_fabricate_citations(monkeypatch):

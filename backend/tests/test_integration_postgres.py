@@ -83,9 +83,9 @@ def _venue(client, token, capacity=50):
     response = client.post("/api/venues", headers={"Authorization": f"Bearer {token}"}, json={"name": f"Venue {uuid4().hex}", "capacity": capacity, "location": "Test location"})
     assert response.status_code == 201; return response.json()
 
-def _event(client, token, venue_id, status="PUBLISHED", capacity=10, start_offset_days=0):
+def _event(client, token, venue_id, status="PUBLISHED", capacity=10, start_offset_days=0, title=None):
     start = datetime.now(timezone.utc) + timedelta(days=2 + start_offset_days, hours=1)
-    response = client.post("/api/events", headers={"Authorization": f"Bearer {token}"}, json={"title": f"Event {uuid4().hex}", "venue_id": venue_id, "starts_at": start.isoformat(), "ends_at": (start + timedelta(hours=2)).isoformat(), "capacity": capacity, "status": status})
+    response = client.post("/api/events", headers={"Authorization": f"Bearer {token}"}, json={"title": title or f"Event {uuid4().hex}", "venue_id": venue_id, "starts_at": start.isoformat(), "ends_at": (start + timedelta(hours=2)).isoformat(), "capacity": capacity, "status": status})
     try:
         body = response.json()
     except ValueError:
@@ -572,3 +572,286 @@ def test_reembedding_preserves_legacy_vector_and_is_idempotent(db_session):
     assert doc.content == "Preserve this policy" and doc.is_active
     provider.embed_documents.return_value = []
     assert reembed_document(db_session, doc.id, provider) == 0
+
+# ---------------------------------------------------------
+# Observability, audit, privacy and hardening regressions
+# ---------------------------------------------------------
+
+def test_agent_run_persists_session_tools_and_admin_can_list(client, db_session):
+    from app.models import AgentRun, AgentSession, ToolCallRecord
+
+    admin = _admin(db_session)
+    admin_token = client.post(
+        "/api/auth/login",
+        json={"email": admin.email, "password": "AdminPass123!"},
+    ).json()["access_token"]
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+    venue = _venue(client, admin_token)
+    event = _event(client, admin_token, venue["id"], capacity=5)
+    participant, _ = _register(client)
+    user_headers = {"Authorization": f"Bearer {participant['access_token']}"}
+
+    first = client.post(
+        "/api/agent/chat",
+        headers=user_headers,
+        json={
+            "message": f"Register me for event {event['id']}",
+            "session_id": "session-observability-test",
+        },
+    )
+    assert first.status_code == 200, first.text
+    first_body = first.json()
+    assert first_body["run_id"]
+    assert first_body["session_id"] == "session-observability-test"
+    assert "Registration successful" in first_body["final_response"]
+
+    second = client.post(
+        "/api/chat",
+        headers=user_headers,
+        json={
+            "message": "Cancel event",
+            "session_id": "session-observability-test",
+        },
+    )
+    assert second.status_code == 200, second.text
+    assert second.json()["session_id"] == "session-observability-test"
+    assert "Only an administrator" in second.json()["final_response"]
+
+    session_row = db_session.scalar(
+        select(AgentSession).where(AgentSession.session_key == "session-observability-test")
+    )
+    assert session_row is not None
+    runs = list(
+        db_session.scalars(
+            select(AgentRun)
+            .where(AgentRun.session_id == session_row.id)
+            .order_by(AgentRun.created_at)
+        )
+    )
+    assert len(runs) == 2
+    assert runs[0].intent == "register_participant"
+    assert runs[0].status == "COMPLETED"
+    assert runs[0].provider == "deterministic"
+    assert runs[0].latency_ms >= 0
+    traces = list(
+        db_session.scalars(
+            select(ToolCallRecord).where(ToolCallRecord.run_id == runs[0].id)
+        )
+    )
+    assert [trace.tool_name for trace in traces] == ["register_participant"]
+    assert traces[0].status == "COMPLETED"
+    assert traces[0].result is not None
+    assert traces[0].result["event_id"] == event["id"]
+    assert "password" not in traces[0].arguments
+
+    forbidden = client.get("/api/agent/runs", headers=user_headers)
+    assert forbidden.status_code == 403
+    listed = client.get("/api/agent/runs?limit=10", headers=admin_headers)
+    assert listed.status_code == 200, listed.text
+    payload = listed.json()
+    assert payload["total"] >= 2
+    assert any(
+        item["id"] == first_body["run_id"] and item["tool_calls"]
+        for item in payload["items"]
+    )
+    assert any(item["user_message"] == "Cancel event" for item in payload["items"])
+
+
+def test_observability_redacts_secrets_and_document_content(db_session):
+    from app.models import AgentRun, ToolCallRecord, User
+    from app.services.observability_service import record_agent_run
+
+    user = User(email=f"obs-{uuid4().hex}@example.com", password_hash=hash_password("ValidPass123!"))
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+
+    run, session_key = record_agent_run(
+        db_session,
+        user=user,
+        message="Explain policy and search",
+        session_key=None,
+        request_id="req-1",
+        state={
+            "intent": "hybrid",
+            "final_response": "Answer [S1]",
+            "tool_traces": [
+                {
+                    "tool_name": "ask_policy",
+                    "arguments": {"question": "policy?", "password": "hunter2", "api_key": "secret"},
+                    "result": {
+                        "answer": "Answer [S1]",
+                        "citations": [{"title": "Policy", "excerpt": "confidential clause"}],
+                        "access_token": "abc",
+                    },
+                    "status": "COMPLETED",
+                    "error_message": None,
+                    "latency_ms": 12,
+                }
+            ],
+        },
+        provider="deterministic",
+        model=None,
+    )
+    assert run is not None
+    assert session_key
+    stored_run = db_session.get(AgentRun, run.id)
+    assert stored_run is not None
+    trace = db_session.scalar(select(ToolCallRecord).where(ToolCallRecord.run_id == run.id))
+    assert trace is not None
+    assert trace.arguments["password"] == "[redacted]"
+    assert trace.arguments["api_key"] == "[redacted]"
+    assert trace.result["access_token"] == "[redacted]"
+    assert trace.result["citations"][0]["excerpt"] == "[redacted]"
+
+
+def test_audit_logs_capture_admin_actions_and_are_admin_only(client, db_session):
+    from app.models import AuditLog
+
+    admin = _admin(db_session)
+    admin_token = client.post(
+        "/api/auth/login",
+        json={"email": admin.email, "password": "AdminPass123!"},
+    ).json()["access_token"]
+    headers = {"Authorization": f"Bearer {admin_token}"}
+    venue = _venue(client, admin_token)
+    event = _event(client, admin_token, venue["id"])
+    client.delete(f"/api/events/{event['id']}", headers=headers)
+
+    actions = {
+        row.action
+        for row in db_session.scalars(
+            select(AuditLog).where(AuditLog.resource_type.in_(["venue", "event"]))
+        )
+    }
+    assert {"venue.create", "event.create", "event.cancel"}.issubset(actions)
+
+    participant, _ = _register(client)
+    user_headers = {"Authorization": f"Bearer {participant['access_token']}"}
+    assert client.get("/api/audit-logs", headers=user_headers).status_code == 403
+    listed = client.get("/api/audit-logs?limit=20", headers=headers)
+    assert listed.status_code == 200
+    assert listed.json()["total"] >= 3
+    assert all("details" in item for item in listed.json()["items"])
+
+
+def test_public_event_feedback_hides_email_but_admin_keeps_it(client, db_session):
+    admin = _admin(db_session)
+    admin_token = client.post(
+        "/api/auth/login",
+        json={"email": admin.email, "password": "AdminPass123!"},
+    ).json()["access_token"]
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+    venue = _venue(client, admin_token)
+    event = _event(client, admin_token, venue["id"])
+    participant, email = _register(client)
+    user_headers = {"Authorization": f"Bearer {participant['access_token']}"}
+    profile = client.patch(
+        "/api/users/me",
+        headers=user_headers,
+        json={"full_name": "Ada Participant"},
+    )
+    assert profile.status_code == 200
+    assert client.post(
+        f"/api/events/{event['id']}/register",
+        headers=user_headers,
+    ).status_code == 201
+    feedback = client.post(
+        "/api/feedback",
+        headers=user_headers,
+        json={
+            "event_id": event["id"],
+            "overall_rating": 5,
+            "organization_rating": 4,
+            "venue_rating": 4,
+            "comment": "Great event",
+        },
+    )
+    assert feedback.status_code == 201, feedback.text
+
+    public = client.get(f"/api/events/{event['id']}/feedback")
+    assert public.status_code == 200
+    public_row = public.json()[0]
+    assert public_row["user_email"] is None
+    assert public_row["user_name"] == "Ada Participant"
+    assert email not in public.text
+
+    internal = client.get("/api/feedback", headers=admin_headers)
+    assert internal.status_code == 200
+    assert internal.json()[0]["user_email"] == email
+
+
+def test_inactive_user_cannot_login_and_avatar_validation(client, db_session):
+    from app.models import User
+
+    participant, email = _register(client)
+    headers = {"Authorization": f"Bearer {participant['access_token']}"}
+    large_avatar = "data:image/png;base64," + ("A" * 4000)
+    updated = client.patch(
+        "/api/users/me",
+        headers=headers,
+        json={"avatar_url": large_avatar},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["avatar_url"] == large_avatar
+    rejected = client.patch(
+        "/api/users/me",
+        headers=headers,
+        json={"avatar_url": "javascript:alert(1)"},
+    )
+    assert rejected.status_code == 422
+
+    user = db_session.scalar(select(User).where(User.email == email))
+    user.is_active = False
+    db_session.commit()
+    login = client.post(
+        "/api/auth/login",
+        json={"email": email, "password": "ValidPass123!"},
+    )
+    assert login.status_code == 401
+
+
+def test_public_venue_reads_and_database_check_constraints(client, db_session):
+    from sqlalchemy.exc import IntegrityError
+    from app.models import Venue
+
+    admin = _admin(db_session)
+    admin_token = client.post(
+        "/api/auth/login",
+        json={"email": admin.email, "password": "AdminPass123!"},
+    ).json()["access_token"]
+    venue = _venue(client, admin_token)
+    assert client.get("/api/venues").status_code == 200
+    assert client.get(f"/api/venues/{venue['id']}").status_code == 200
+
+    db_session.add(
+        Venue(name="Invalid capacity", capacity=0, location="Nowhere")
+    )
+    with pytest.raises(IntegrityError):
+        db_session.commit()
+    db_session.rollback()
+
+
+def test_event_search_treats_sql_injection_payloads_as_literal(client, db_session):
+    admin = _admin(db_session)
+    admin_token = client.post(
+        "/api/auth/login",
+        json={"email": admin.email, "password": "AdminPass123!"},
+    ).json()["access_token"]
+    venue = _venue(client, admin_token)
+    event = _event(client, admin_token, venue["id"], title="SQL Safety Event")
+
+    for payload in [
+        "' OR 1=1 --",
+        "'; DROP TABLE events; --",
+        "%' OR '1'='1",
+        "' UNION SELECT * FROM users --",
+    ]:
+        response = client.get("/api/events", params={"q": payload})
+        assert response.status_code == 200, response.text
+        assert response.json() == []
+
+    preserved = client.get(f"/api/events/{event['id']}")
+    assert preserved.status_code == 200
+    assert preserved.json()["title"] == "SQL Safety Event"
+    assert client.get("/api/events").json()[0]["id"] == event["id"]

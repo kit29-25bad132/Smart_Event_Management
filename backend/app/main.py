@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from app.api import agent, application, auth, events, rag, registrations, users, venues
+from app.api import agent, application, audit, auth, events, rag, registrations, users, venues
 from app.core.config import get_settings
 from app.core.middleware import (
     REQUEST_ID_HEADER,
@@ -69,8 +69,10 @@ app.include_router(venues.router)
 app.include_router(events.router)
 app.include_router(registrations.router)
 app.include_router(agent.router)
+app.include_router(agent.compat_router)
 app.include_router(rag.router)
 app.include_router(application.router)
+app.include_router(audit.router)
 
 
 def _request_id(request: Request) -> str:

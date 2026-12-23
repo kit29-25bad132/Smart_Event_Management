@@ -1,29 +1,39 @@
 # Smart Event Management completion tracker
 
-Updated: 2026-12-22.
+Updated: 2026-12-23. Branch: `integration/phase6`.
 
-The official `Infosys_Agentic_AI_Smart_Event_Management_Complete_Roadmap.pdf`
-was not present in this checkout. The repository's eight-week roadmap in
-`docs/development-roadmap.md` is therefore the local traceability source.
+Official roadmap source is now in the repository:
+`documents/Infosys_Agentic_AI_Smart_Event_Management_Complete_Roadmap.pdf`.
+Final evidence and owner actions are tracked in
+`docs/REQUIREMENTS_TRACEABILITY_MATRIX.md`,
+`docs/FINAL_PROJECT_COMPLETION_REPORT.md`, and `docs/REMAINING_BLOCKERS.md`.
 
 | Roadmap area | Status | Evidence / remaining work |
 |---|---|---|
-| Weeks 1–5 foundation, identity, event domain, participation and tools | VERIFIED COMPLETE | Existing backend implementation and regression coverage. |
-| Week 6 RAG assistant | VERIFIED COMPLETE locally | 99 backend tests pass; local Ollama/live Phase 6 browser validation recorded in the integration report; production corpus/provider remain deployment concerns. |
-| Week 7 product quality | VERIFIED COMPLETE locally | Frontend is server-backed only; ESLint/typecheck/build pass (22 routes); npm audit 0; UI calls backend for saved events, notifications, profile, feedback and admin data. Three admin browser tests still need an isolated fixture password. |
-| Week 8 Docker/CI/security review | IMPLEMENTED — VALIDATION PENDING | Hardened non-root Docker images build and pass smoke tests (API `/api/ready` 200, web 200/healthy); GitHub Actions workflow updates isolated migration/test env; GitHub-hosted execution and production secrets remain owner actions. |
-| Supabase managed database | BLOCKED — OWNER ACTION REQUIRED | Credentials/project access unavailable; local PostgreSQL compatibility and migration procedures are documented. |
-| Hosted FastAPI | BLOCKED — OWNER ACTION REQUIRED | Dockerfile and health endpoints prepared; provider/account/secret approval unavailable. |
-| Hosted AI inference | BLOCKED — EXTERNAL DEPENDENCY | Local Ollama is validated; hosted model and embedding credentials/provider are unavailable (OpenAI-compatible configuration supported). |
-| Vercel frontend | BLOCKED — OWNER ACTION REQUIRED | Production build is validated; Vercel project/API URL/Turnstile configuration requires owner access. |
-| Production acceptance | BLOCKED — OWNER ACTION REQUIRED | Requires staging deployment, hosted CI, security acceptance and explicit release approval. |
+| Weeks 1–5 foundation, identity, event domain, participation and tools | **VERIFIED COMPLETE (local)** | Backend implementation + migrations/tests; public feedback privacy, inactive-login rejection, avatar validation, SQL-injection literalized search, DB check constraints added. |
+| Week 6 RAG assistant | **VERIFIED COMPLETE locally; content evaluation open** | RAG pipeline/citations/provider errors and hybrid workflows tested; deterministic evaluation 66/66; live local routing smoke 10/10 on `qwen2.5:latest`. Approved production corpus and larger retrieval-quality evaluation remain owner/content work. |
+| Week 7 product quality & observability | **VERIFIED COMPLETE (local)** | Server-backed frontend (22 routes); ESLint/typecheck/build pass; browser E2E **7 passed** with disposable isolated admin; persisted `agent_sessions`/`agent_runs`/`tool_calls`/`audit_logs` at migration head `0006_observability`, admin agent-activity UI reads backend; secrets/document excerpts redacted. |
+| Week 8 testing & Docker/CI | **LOCAL VERIFIED; RELEASE PREP PENDING** | Backend **128 passed**; 28 guardrail tests; Dockerfiles/compose/CI workflow prepared; prior Docker images/smoke passed before observability changes — rebuild/re-smoke latest images, then confirm GitHub-hosted run. |
+| Supabase managed database | **BLOCKED — OWNER ACTION REQUIRED** | Credentials/project access unavailable; local PostgreSQL compatibility and migration to `0006_observability` verified (`local_validation_20261222`, `local_e2e_20261223`). Owner: provision, back up, migrate, verify `/api/ready`. |
+| Hosted FastAPI | **BLOCKED — OWNER ACTION REQUIRED** | Dockerfile/health endpoints prepared; no hosted runtime/secrets. Owner: deploy with strong JWT secret, CORS, production Turnstile, DB pooling, HTTPS smoke. |
+| Hosted AI inference | **BLOCKED — EXTERNAL DEPENDENCY** | Local Ollama validated (`qwen2.5:latest` routing 10/10, `nomic-embed-text` 768-D). Owner: approved hosted model/embedding provider + corpus re-embed/live evaluation. |
+| Vercel frontend | **BLOCKED — OWNER ACTION REQUIRED** | Production build validated (22 routes); Vercel project/API URL/Turnstile site config unavailable. |
+| Production acceptance | **BLOCKED — OWNER ACTION REQUIRED** | Requires hosted staging, remote CI, security acceptance for transitive `orjson==3.13.0` advisories, backup/restore drill, load/UAT, and explicit release approval. |
 
-Verified on 2026-12-22: backend full suite **99 passed, 0 failed, 0 skipped**
-against a disposable PostgreSQL test database; frontend lint, typecheck and
-build (22 routes) pass; npm audit 0 vulnerabilities; hardened Docker images
-build and pass smoke tests. Changes remain uncommitted for owner review.
+Latest verified evidence (2026-12-23):
 
-Known security blocker: transitive `orjson==3.13.0` advisories
-PYSEC-2026-4403 through PYSEC-2026-4406 remain unresolved. Native Windows
-backend execution via `uv` succeeded in the 2026-12-22 validation; the Docker/
-Linux workflow remains supported for deployment parity.
+- Backend full suite: **128 passed in 27.53s** on disposable PostgreSQL at
+  `0006_observability`.
+- Deterministic AI evaluation: **66/66 (100%)**; live-provider routing smoke:
+  **10/10 (100%)** on 10 cases / 8 real selector calls.
+- Frontend: `npm run lint`, `npm run typecheck`, `npm run build` (22 routes);
+  Playwright E2E **7 passed**.
+- Working tree changes remain to be reviewed, committed, pushed to draft PR #7,
+  and validated by remote CI. No merge to `main` was performed and the Supabase
+  branch was not merged.
+
+Known residual blockers: transitive `orjson==3.13.0` advisories
+(PYSEC-2026-4403 through PYSEC-2026-4406) with no listed fix; hosted deployment/
+secrets/CI; approved policy corpus and retrieval-quality evaluation; Docker
+image rebuild/re-smoke after observability changes. See
+`docs/REMAINING_BLOCKERS.md`.

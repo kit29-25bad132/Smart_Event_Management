@@ -18,7 +18,7 @@ Final evidence and owner actions are tracked in
 | Hosted FastAPI | **BLOCKED — OWNER ACTION REQUIRED** | Dockerfile/health endpoints prepared; no hosted runtime/secrets. Owner: deploy with strong JWT secret, CORS, production Turnstile, DB pooling, HTTPS smoke. |
 | Hosted AI inference | **BLOCKED — EXTERNAL DEPENDENCY** | Local Ollama validated (`qwen2.5:latest` routing 10/10, `nomic-embed-text` 768-D). Owner: approved hosted model/embedding provider + corpus re-embed/live evaluation. |
 | Vercel frontend | **BLOCKED — OWNER ACTION REQUIRED** | Production build validated (22 routes); Vercel project/API URL/Turnstile site config unavailable. |
-| Production acceptance | **BLOCKED — OWNER ACTION REQUIRED** | Requires hosted staging, security acceptance for transitive `orjson==3.13.0` advisories, backup/restore drill, load/UAT, and explicit release approval. |
+| Production acceptance | **BLOCKED — OWNER ACTION REQUIRED** | Requires hosted staging, backup/restore drill, load/UAT, and explicit release approval. Temporary `meteorjson` fork lifecycle must be tracked before 2027-05-31. |
 
 Latest verified evidence (2026-12-23):
 
@@ -33,12 +33,18 @@ Latest verified evidence (2026-12-23):
 - Docker images rebuilt after observability changes and smoke-tested: API
   `/api/ready` 200 as non-root `app`, web `/` 200 as non-root `node`, headers
   present, smoke containers removed afterward.
+- `orjson` advisories remediated via local shim
+  `backend/vendor/orjson_compat` (`3.13.0+meteorjson`) backed by Trail of Bits
+  `meteorjson==3.13.0`; `pip-audit` reports **0 known vulnerabilities** and
+  `uv pip check` passes. Fork maintenance ends 2027-05-31; migrate off shim
+  before then.
 - Changes committed and pushed to `origin/integration/phase6` (commits
-  `5dad1e2`, `2875101`); draft PR #8 opened for this branch. Existing draft
-  PR #7 is from `soniya-phase5-rag` and was not updated or merged. No merge to
-  `main` was performed and the Supabase branch was not merged.
+  `5dad1e2`, `2875101`, `dc5adb4`, `a4694f2`); draft PR #8 is open for this
+  branch. Existing draft PR #7 is from `soniya-phase5-rag`, whose single commit
+  `21f8bff` is already an ancestor of PR #8; PR #7 was not updated or merged.
+  No merge to `main` was performed and the Supabase branch was not merged.
 
-Known residual blockers: transitive `orjson==3.13.0` advisories
-(PYSEC-2026-4403 through PYSEC-2026-4406) with no listed fix; hosted deployment/
-secrets; approved policy corpus and retrieval-quality evaluation; production
-staging/operations acceptance. See `docs/REMAINING_BLOCKERS.md`.
+Known residual blockers: hosted deployment/secrets; approved policy corpus and
+retrieval-quality evaluation; production staging/operations acceptance; temporary
+`meteorjson` fork migration before 2027-05-31. See
+`docs/REMAINING_BLOCKERS.md`.

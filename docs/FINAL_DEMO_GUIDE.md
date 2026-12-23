@@ -121,7 +121,7 @@ npx playwright test
   unavailability instead of fabricating success.
 - If the policy corpus is not indexed: show policy-provider failure handling
   and the insufficient-evidence message; do not claim a live citation answer.
-- Mention that hosted deployment, production Turnstile/secrets, and `orjson`
-  advisory acceptance are owner actions documented in
-  `docs/REMAINING_BLOCKERS.md`.
+- Mention that hosted deployment, production Turnstile/secrets, and the
+  temporary `meteorjson` fork migration plan are owner actions documented in
+  `docs/REMAINING_BLOCKERS.md`; dependency audit is currently clean.
 - Stop only the processes you started; do not delete shared Docker volumes.

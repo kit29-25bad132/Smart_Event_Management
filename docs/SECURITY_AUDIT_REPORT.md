@@ -8,9 +8,9 @@ formal penetration test or production certification.
 
 ## 1. Summary
 
-**Local engineering verdict: materially strengthened; production approval remains
-blocked by unresolved transitive `orjson` advisories and unprovisioned hosted
-environment controls.**
+**Local engineering verdict: materially strengthened with dependency advisories
+remediated; production approval remains blocked by unprovisioned hosted
+environment controls and the temporary `meteorjson` fork lifecycle.**
 
 Remediated in this continuation:
 
@@ -25,6 +25,7 @@ Remediated in this continuation:
 | Search/input SQL injection | High if present | SQLAlchemy parameterized queries used; adversarial strings searched against real PostgreSQL and treated as literals; table and records preserved | `test_event_search_treats_sql_injection_payloads_as_literal` |
 | Venue reads unnecessarily required auth for public product flows | Low/informational | `GET /api/venues` and `GET /api/venues/{venue_id}` are public; availability remains authenticated | `test_public_venue_reads_and_database_check_constraints` |
 | Database allowed impossible capacities / invalid time ranges / ratings | Medium data integrity | Migration `0006_observability` adds check constraints `capacity > 0`, `ends_at > starts_at`, and feedback ratings range 1-5 | DB integration test rejects capacity 0 with `IntegrityError` |
+| Transitive `orjson==3.13.0` advisories (`PYSEC-2026-4403` through `-4406`) | High/Critical | Replaced upstream `orjson` with local compatibility package `backend/vendor/orjson_compat` (`3.13.0+meteorjson`) backed by Trail of Bits `meteorjson==3.13.0`; `langsmith`/`langgraph-sdk` imports and metadata are satisfied without upstream `orjson` native code | `uv pip check` passes; `pip-audit` reports **0 known vulnerabilities**; 128 backend tests pass; container import and `/api/ready` smoke pass |
 
 Existing controls re-verified:
 
@@ -71,20 +72,19 @@ semantic prompt injection.
 
 ## 3. Residual risks and blocked items
 
-1. **Transitive `orjson==3.13.0` advisories** (`PYSEC-2026-4403` through
-   `PYSEC-2026-4406`) remain unresolved. Fresh `pip-audit` output shows
-   vulnerabilities in one package only (`orjson`; advisory IDs appear duplicated
-   across audit sources). PyPI exposes no newer fixed release and `orjson` is
-   transitive through the LangGraph/LangSmith/LangChain dependency graph, not a
-   direct project dependency. Mitigation: do not use `orjson` directly; keep
-   untrusted input schema-validated; re-check advisories and evaluate a framework
-   upgrade/fork before production release. Formal security acceptance by the
-   owner is required.
-   - A fresh audit also identified `pypdf` `CVE-2026-150312` (fixed in 7.2.0);
-     this was remediated by raising `pypdf` to `>=7.2,<8` and locking `7.4.2`.
+1. **Temporary `meteorjson` fork lifecycle**: upstream `orjson` has no patched
+   release and remains at `3.13.0`; the four advisories
+   (`PYSEC-2026-4403` through `PYSEC-2026-4406`) are no longer present because
+   upstream native `orjson` is not installed. The repository now uses a local
+   metadata-compatible shim (`orjson==3.13.0+meteorjson`) backed by Trail of
+   Bits' patched `meteorjson==3.13.0` fork. Trail of Bits commits maintenance
+   through **2027-05-31**; before that date migrate `langsmith`/`langgraph-sdk`
+   to standard-library `json`/`jiter` or adopt an upstream fixed release, then
+   remove the shim. Re-run `uv pip check` and `pip-audit` before every release.
+   - `pypdf` `CVE-2026-150312` (fixed in 7.2.0) was remediated by raising
+     `pypdf` to `>=7.2,<8` and locking `7.4.2`.
    - The synced environment now uses locked `pytest==9.2.0` and
-     `pytest-asyncio==1.5.0` (the stale local venv initially showed 8.4.2/0.26.0;
-     after `uv sync --locked --extra dev`, the earlier pytest advisory is gone).
+     `pytest-asyncio==1.5.0`; the earlier pytest advisory is gone.
 2. **Production identity/CAPTCHA/secrets**: real Cloudflare Turnstile site/secret
    keys, strong unique JWT secret, HTTPS-only origins, database credentials, and
    provider API keys must be provisioned by the deployment owner. Local validation
@@ -106,11 +106,14 @@ semantic prompt injection.
 ## 4. Verification commands run
 
 - Backend full suite on disposable PostgreSQL at head `0006_observability`:
-  `128 passed in 30.45s`; remote CI run `51322771451` also passed.
+  `128 passed in 27.70s` after the `meteorjson` shim replacement.
+- Dependency audit: `uv pip check` reports all installed packages compatible;
+  `pip-audit` reports **No known vulnerabilities found**.
 - Frontend: `npm run lint`, `npm run typecheck`, `npm run build` (22 routes).
 - Browser E2E: `7 passed` against local API/frontend and disposable DB.
 - AI evaluation: deterministic `66/66`; live local routing `10/10`.
-- Docker images rebuilt after observability changes and smoke-tested: API
-  `/api/ready` 200 as non-root `app`, web `/` 200 as non-root `node`, security
-  headers present; smoke containers removed afterward.
-- CI dependency check fixed to `uv pip check`; remote frontend/backend jobs pass.
+- Docker images rebuilt and smoke-tested: backend image includes the local
+  `orjson_compat` shim, runs as non-root `app`, imports `orjson` through
+  `meteorjson`, and returns `/api/ready` 200; frontend image runs as non-root
+  `node` and returns `/` 200 with security headers; smoke containers removed.
+- CI dependency check uses `uv pip check`; remote frontend/backend jobs pass.

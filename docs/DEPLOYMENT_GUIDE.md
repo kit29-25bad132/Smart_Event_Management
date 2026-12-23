@@ -181,8 +181,9 @@ environment, not runner system packages, is validated.
    to `main`.
 6. **Operations**: configure TLS, backups/restore tests, centralized logs/metrics/
    alerts, shared rate limiting for multiple replicas, and secrets rotation.
-7. **Release gate**: review and accept residual `orjson` advisories or adopt a
-   patched framework/serializer; complete staging security/load/UAT checks.
+7. **Release gate**: confirm the local `orjson` shim backed by `meteorjson` is
+   installed and `pip-audit` is clean; track the `meteorjson` maintenance cutoff
+   (2027-05-31) and migrate before then; complete staging security/load/UAT checks.
 
 ## 7. Rollback and data safety
 

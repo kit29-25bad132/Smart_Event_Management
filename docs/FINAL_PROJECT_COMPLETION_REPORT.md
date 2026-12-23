@@ -44,7 +44,9 @@ No hosted deployment is claimed; remote GitHub Actions CI passed on 2026-12-23.
   - SQL-injection-shaped search strings are treated literally and covered by a
     real-PostgreSQL regression
   - `pypdf` `CVE-2026-150312` remediated via `pypdf>=7.2,<8` (locked `7.4.2`);
-    latest audit leaves only transitive `orjson==3.13.0` advisories
+    `orjson` advisories remediated via local shim `backend/vendor/orjson_compat`
+    (`3.13.0+meteorjson`) backed by Trail of Bits `meteorjson==3.13.0`;
+    `pip-audit` reports 0 known vulnerabilities and `uv pip check` passes
   - request IDs, security headers, rate-limit envelopes, validation sanitization,
     production config guards, DB timeouts/pool options from prior phases retained
 
@@ -112,9 +114,10 @@ No hosted deployment is claimed; remote GitHub Actions CI passed on 2026-12-23.
 - **Containerization/CI/deployment:** Docker images rebuilt and smoke-tested
   after observability changes; remote GitHub Actions CI passed on
   `integration/phase6`; hosted deployment remains incomplete.
-- **Non-functional security/reliability:** strong local coverage; production
-  remains blocked by unresolved transitive `orjson` advisories and unprovisioned
-  hosted secrets/Turnstile/operations controls.
+- **Non-functional security/reliability:** strong local coverage with dependency
+  audit clean; production remains blocked by unprovisioned hosted
+  secrets/Turnstile/operations controls and the temporary `meteorjson` fork
+  lifecycle (plan migration before 2027-05-31).
 
 See `docs/REQUIREMENTS_TRACEABILITY_MATRIX.md` and
 `docs/REMAINING_BLOCKERS.md`.
@@ -123,7 +126,8 @@ See `docs/REQUIREMENTS_TRACEABILITY_MATRIX.md` and
 
 | Check | Latest measured result |
 |---|---|
-| Backend full suite (`uv run python -m pytest -q`, disposable PostgreSQL) | **128 passed in 30.45s** |
+| Backend full suite (`uv run python -m pytest -q`, disposable PostgreSQL) | **128 passed in 27.70s** |
+| Dependency audit (`uv pip check` + `pip-audit`) | **Clean**; 0 known vulnerabilities after `meteorjson` shim |
 | Deterministic AI evaluation | **66/66 passed (100%)** |
 | Live local-model routing smoke subset | **10/10 passed (100%)**; 8 real selector calls |
 | Guardrail suite | **28 adversarial tests passing** (included in 128) |
@@ -131,21 +135,23 @@ See `docs/REQUIREMENTS_TRACEABILITY_MATRIX.md` and
 | Playwright E2E | **7 passed** against local API/web and disposable DB |
 | Migration head | `0006_observability` |
 | Remote GitHub Actions CI | **Passed** run `51322771451` (frontend 25s, backend 39s) |
-| Docker smoke after latest changes | API `/api/ready` 200 as non-root `app`; web `/` 200 as non-root `node`; security headers present; smoke containers removed |
+| Docker smoke after latest changes | API `/api/ready` 200 as non-root `app` with `meteorjson` shim import; web `/` 200 as non-root `node`; security headers present; smoke containers removed |
 
 ## 5. Open blockers (not hidden)
 
-1. Transitive `orjson==3.13.0` advisories need owner risk acceptance or patched
-   upstream/framework.
-2. Hosted PostgreSQL/Supabase, FastAPI, LLM/embedding provider, Vercel frontend,
+1. Hosted PostgreSQL/Supabase, FastAPI, LLM/embedding provider, Vercel frontend,
    and production secrets/Turnstile.
-3. Production staging acceptance, backup/restore drill, multi-replica rate
+2. Production staging acceptance, backup/restore drill, multi-replica rate
    limiting, monitoring, and approved policy corpus/retrieval-quality evaluation.
+3. Temporary `meteorjson` fork lifecycle: migrate off the local `orjson` shim
+   before 2027-05-31 or earlier if an upstream fixed release becomes available.
 
 ## 6. Repository state at report update
 
 Changes were committed and pushed to `origin/integration/phase6` (commits
-`5dad1e2`, `2875101`), and draft PR #8 was opened for this branch. Remote CI
-passed. Existing draft PR #7 is from `soniya-phase5-rag` and was not updated or
-merged. No merge to `main` was performed. The separate
-`feature/supabase-integration` branch was not merged.
+`5dad1e2`, `2875101`, `dc5adb4`, `a4694f2`), and draft PR #8 is open for this
+branch. Remote CI passed; the latest shim commit is being validated by the same
+workflow. Existing draft PR #7 is from `soniya-phase5-rag` and was not updated or
+merged; its single commit `21f8bff` is already an ancestor of PR #8. No merge to
+`main` was performed. The separate `feature/supabase-integration` branch was not
+merged.

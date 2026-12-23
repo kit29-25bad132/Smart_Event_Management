@@ -4,11 +4,13 @@ Date: 2026-12-19, updated 2026-12-22. Workspace: `Smart_Event_Management_integra
 
 ## Integration verdict
 
-> Latest: see **Final production hardening continuation (2026-12-22)** at the end
-> of this report for the current locally verified state (99 backend tests,
-> server-backed frontend, hardened Docker images and updated CI workflow).
-> Production deployment, hosted CI, production credentials and `orjson`
-> security acceptance remain owner actions.
+> Latest (2026-12-23): this historical Phase 6 report is superseded by
+> `docs/FINAL_PROJECT_COMPLETION_REPORT.md`, `docs/PROJECT_COMPLETION_TRACKER.md`,
+> and `docs/REMAINING_BLOCKERS.md`. Current local evidence: 128 backend tests,
+> clean `pip-audit` via the `meteorjson`-backed compatibility shim, remote CI
+> passed, latest Docker images smoke-tested, and E2E 7/7. Hosted deployment,
+> production credentials, and temporary `meteorjson` lifecycle migration remain
+> owner actions.
 
 **PARTIALLY VALIDATED — OWNER ACTION REQUIRED**
 
@@ -17,9 +19,10 @@ validation passed. The backend is now available. The default Playwright suite
 has 4 passed and 3 skipped because no authorized admin fixture password was
 supplied; the separate live suite now passes all 6 tests after the temporary
 model-readiness failure cleared. The original merge was
-committed as `f50a152`; closure improvements remain unstaged. Backend security
-acceptance is still blocked by four unresolved transitive `orjson` advisories,
-and production readiness remains separate and not approved.
+committed as `f50a152`; later closure work was committed/pushed and validated.
+`orjson` advisories were remediated on 2026-12-23 via the local
+`meteorjson`-backed compatibility shim; production readiness remains separate
+and not approved.
 
 ## Continuation acceptance matrix
 
@@ -30,8 +33,8 @@ and production readiness remains separate and not approved.
 | Reproducible startup automation | **Completed locally** | `scripts/dev-up.ps1` now waits for PostgreSQL health and supports idempotent `-StartApplications`; it starts the existing API container only when Uvicorn is absent and starts frontend only when port 3001 is free. Volumes are preserved. |
 | Local CORS consistency | **Completed** | Backend default and startup override explicitly allow `http://localhost:3001` and `http://127.0.0.1:3001`; both origins were checked with CORS preflight. |
 | Live AI recovery | **Completed** | Direct Ollama embedding/chat checks passed; authenticated agent request passed; Phase 6 live suite **6/6 passed**. Initial failures were transient model/service readiness failures. |
-| Backend dependency security | **Blocked for approval** | Fresh audit still requires owner acceptance of four unresolved transitive `orjson` advisories; no compatible patched release was identified. |
-| CI/CD | **Implemented — validation pending** | Added `.github/workflows/validation.yml`; GitHub-hosted execution has not occurred. |
+| Backend dependency security | **Remediated 2026-12-23** | Upstream `orjson` replaced by local shim `backend/vendor/orjson_compat` backed by `meteorjson==3.13.0`; `pip-audit` reports 0 vulnerabilities and `uv pip check` passes; fork maintenance ends 2027-05-31. |
+| CI/CD | **Verified** | `.github/workflows/validation.yml` passed remotely on `integration/phase6`; latest Docker images smoke-tested. |
 | Clean-clone reproducibility | **Completed locally** | Current diff was applied to an isolated clone; online `npm ci`, lint, typecheck and build passed, including 23 generated routes. Temporary clone was removed. |
 | Windows Application Control | **Blocked** | Native Python remains restricted; Docker/Linux remains the supported workflow. No policy bypass was performed. |
 
@@ -446,10 +449,11 @@ Suggested PR description:
 > and invented registration IDs, and isolate browser chat history by account.
 >
 > See docs/PHASE6_INTEGRATION_REPORT.md for exact regression/migration/live
-> evaluation evidence. Security acceptance remains blocked on four unpatched
-> orjson advisories, while production configuration and approved deployment are
-> still separate follow-up work. Preserve the original Phase 6 commit and review
-> the closure files before completing the checkpoint commit.
+> evaluation evidence. Historical `orjson` advisories were subsequently
+> remediated via the audited `meteorjson` shim; production configuration and
+> approved hosted deployment remain separate follow-up work. Preserve the
+> original Phase 6 commit and review the closure files before completing the
+> checkpoint commit.
 
 
 ## Environment handoff
@@ -490,7 +494,8 @@ by Application Control; use an approved runtime or the reviewed Linux setup.
   delivery artifacts and the completion tracker record this limitation.
 - Dashboard statistics, agent activity, tool-call observability,
   latency/error reporting, and LangGraph preservation were inspected without
-  unrelated redesign. Four unresolved `orjson` advisories remain documented.
+  unrelated redesign. Historical `orjson` advisories were later remediated via
+  the `meteorjson`-backed shim.
 - Default Playwright remains 4 passed / 3 skipped because an isolated admin
   credential was not guessed or exposed; Phase 6 live remains 6 passed.
 - The GitHub Actions workflow and Docker artifacts are local validation
@@ -564,10 +569,10 @@ locally; no hosted deployment occurred.
 
 ### Remaining owner actions / unresolved risks
 
-- Four transitive `orjson==3.13.0` advisories (PYSEC-2026-4403 through
-  PYSEC-2026-4406) remain unresolved; security risk acceptance or an upstream
-  fixed release is required. `pypdf` `CVE-2026-150312` was remediated by locking
-  `pypdf 7.4.2`.
+- `orjson` advisories were remediated on 2026-12-23 via the local
+  `meteorjson`-backed compatibility shim; `pip-audit` is clean. Track the
+  `meteorjson` maintenance cutoff (2027-05-31) and migrate before then.
+  `pypdf` `CVE-2026-150312` was remediated by locking `pypdf 7.4.2`.
 - Provision real production Cloudflare Turnstile keys, strong JWT secret,
   production database, migrations and secrets in the hosting environment.
 - Remote GitHub Actions CI passed run `51322771451`; complete hosted/staging

@@ -154,7 +154,8 @@ private history. History remains local browser data; this is not an encryption
 boundary against someone with access to browser storage.
 
 Remaining owner actions: approved policy corpus and groundedness evaluation,
-production secrets/Turnstile, hosted deployment and CI execution, monitoring,
-backup and rollout rehearsal, risk acceptance for four transitive `orjson`
-advisories, and admin-fixture browser coverage. Supabase integration remains
-outside this task.
+production secrets/Turnstile, hosted deployment, monitoring, backup and rollout
+rehearsal, and temporary `meteorjson` fork migration before 2027-05-31.
+`orjson` advisories have been remediated via the audited compatibility shim;
+remote CI and admin-fixture browser coverage now pass. Supabase integration
+remains outside this task.

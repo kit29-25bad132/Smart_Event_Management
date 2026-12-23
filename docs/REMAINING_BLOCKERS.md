@@ -6,7 +6,7 @@ production completion.
 
 | Area | Status | Blocker | Owner action / exit criteria |
 |---|---|---|---|
-| Transitive `orjson==3.13.0` advisories (`PYSEC-2026-4403` to `PYSEC-2026-4406`) | **OPEN — security acceptance required** | No fixed upstream release found; latest PyPI remains 3.13.0; package is transitive via LangGraph/LangSmith/LangChain. | Approve documented risk acceptance or wait for/adopt a patched dependency/framework combination; re-run audit and review before production. Never ignore advisories silently. |
+| Temporary `meteorjson` fork lifecycle | **OPEN — supply-chain maintenance (advisories remediated)** | Upstream `orjson` has no fixed release; the project installs local shim `backend/vendor/orjson_compat` (`3.13.0+meteorjson`) backed by Trail of Bits `meteorjson==3.13.0`, maintained through 2027-05-31. | Before 2027-05-31 migrate dependencies to standard-library `json`/`jiter` or an upstream fixed release and remove the shim; re-run `uv pip check` and `pip-audit` before each release. No unresolved `orjson` advisories are accepted. |
 | Hosted PostgreSQL / Supabase | **BLOCKED — credentials/project unavailable** | No hosted DB connection or service credentials in this workspace. Local PostgreSQL 16 + pgvector compatibility and migrations are verified through `0006_observability`. | Provision managed Postgres/Supabase, restrict network/TLS, store URL in secret manager, back up, migrate to `0006_observability`, verify `alembic current` and `/api/ready`. |
 | Hosted FastAPI | **BLOCKED — account/secrets unavailable** | Docker image built and smoke-tested locally; no hosted runtime or production env values. | Deploy backend image/service with strong JWT secret, exact CORS origins, DB pooling, production Turnstile keys, and non-root runtime; smoke test HTTPS health/readiness/API. |
 | Hosted LLM/embedding provider | **BLOCKED — provider approval/credentials unavailable** | Local Ollama `qwen2.5:latest`/`nomic-embed-text:latest` validated; production provider and keys not available. | Configure approved OpenAI-compatible model and embedding provider, ingest/re-embed approved policy corpus with production model, run live evaluation and latency/cost checks. |
@@ -18,7 +18,7 @@ production completion.
 
 ## Explicitly not blocked (locally verified)
 
-- Backend full regression: 128 passed in 30.45s on PostgreSQL at `0006_observability`.
+- Backend full regression: 128 passed in 27.70s on PostgreSQL at `0006_observability`.
 - Frontend lint, typecheck, production build: passed (22 routes).
 - Browser E2E: 7 passed against local API/frontend with disposable admin.
 - Deterministic AI evaluation: 66/66 passed.
@@ -32,5 +32,8 @@ production completion.
 - Observability persistence, audit logs, secret/document redaction, inactive
   login rejection, avatar validation, public feedback privacy, SQL-injection
   literalized search, and DB check constraints are covered by tests.
-- `pypdf` `CVE-2026-150312` remediated by locking `pypdf 7.4.2`; only transitive
-  `orjson==3.13.0` advisories remain in the dependency audit.
+- `pypdf` `CVE-2026-150312` remediated by locking `pypdf 7.4.2`; `orjson`
+  advisories remediated via the local `meteorjson`-backed compatibility shim;
+  `pip-audit` reports **0 known vulnerabilities** and `uv pip check` passes.
+- Backend Docker image rebuilt with the shim and smoke-tested: `/api/ready` 200
+  as non-root `app`, `orjson` import via `meteorjson` succeeded.

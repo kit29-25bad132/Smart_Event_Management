@@ -16,7 +16,7 @@ with citations, server-backed frontend, persisted agent/audit observability, AI
 evaluation, guardrail coverage, tests, Docker/CI validation, and documentation.
 No hosted backend/frontend deployment is claimed; managed Supabase is migrated
 to `0006_observability` and passed the 7-test browser suite via a local
-API/frontend, and remote GitHub Actions CI passed on 2026-12-23.
+API/frontend, and latest remote GitHub Actions CI passed on 2026-12-24.
 
 ## 2. Completed scope
 
@@ -125,8 +125,9 @@ API/frontend, and remote GitHub Actions CI passed on 2026-12-23.
 - **Containerization/CI/deployment:** Docker images rebuilt and smoke-tested
   after observability changes; remote GitHub Actions CI passed on
   `integration/phase6`; Supabase staging DB migrated and E2E-validated;
-  hosted backend/frontend deployment remains incomplete due missing
-  accounts/secrets.
+  hosted-provider transport/retry/schema hardening and real-Turnstile E2E
+  support are implemented locally. Hosted backend/frontend deployment remains
+  incomplete due missing accounts/secrets.
 - **Non-functional security/reliability:** strong local coverage with dependency
   audit clean; production remains blocked by unprovisioned hosted
   secrets/Turnstile/operations controls and the temporary `meteorjson` fork
@@ -139,7 +140,9 @@ See `docs/REQUIREMENTS_TRACEABILITY_MATRIX.md` and
 
 | Check | Latest measured result |
 |---|---|
-| Backend full suite (`uv run python -m pytest -q`, disposable PostgreSQL) | **128 passed in 27.70s** (prior local PG run); current workspace unit run **101 passed, 27 skipped** (`TEST_DATABASE_URL` unset) |
+| Backend full suite (`uv run python -m pytest -q`, disposable PostgreSQL) | **128 passed in 27.70s** (prior local PG run); current remote CI full run **138 passed**; current workspace unit run **111 passed, 27 skipped** (`TEST_DATABASE_URL` unset) |
+| Hosted-provider hardening | Retryable HTTP/429/5xx with bounded `Retry-After`, non-retryable 4xx fail, Gemini-safe tool schema cleaning, production HTTPS endpoint validation, and empty-argument handling tested in current 138-test suite |
+| Real-Turnstile E2E support | `E2E_REAL_TURNSTILE=1` bypasses fixture, waits for real widget readiness/tokens, and covers UI login/register; live hosted widget run still requires Cloudflare site key/secret and frontend domain |
 | Dependency audit (`uv pip check` + `pip-audit`) | **Clean**; 0 known vulnerabilities after `meteorjson` shim |
 | Deterministic AI evaluation | **66/66 passed (100%)** |
 | Live local-model routing smoke subset | **10/10 passed (100%)**; 8 real selector calls |
@@ -148,26 +151,29 @@ See `docs/REQUIREMENTS_TRACEABILITY_MATRIX.md` and
 | Playwright E2E | **7 passed** against local API/web + disposable local DB; **7 passed** again against local API/web + Supabase staging (cleanup verified 0 app rows) |
 | Migration head | `0006_observability` (local PostgreSQL and Supabase staging) |
 | Supabase staging DB | PostgreSQL 17.12, `0006_observability`, pgvector `0.8.2` in `public`; schema/constraints verified |
-| Remote GitHub Actions CI | **Passed** run `51322771451` (frontend 25s, backend 39s) and run `51598840114` (backend 36s incl. `pip-audit`/migration/pytest, frontend 28s, Docker build/smoke 1m32s) |
+| Remote GitHub Actions CI | **Passed** run `51322771451` (frontend 25s, backend 39s) and runs `51598840114`/`51614115239` (backend incl. `pip-audit`/migration/full pytest **138 passed**, frontend, Docker build/smoke) |
 | Docker smoke after latest changes | API `/api/ready` 200 as non-root `app` with `meteorjson` shim import; web `/` 200 as non-root `node`; security headers present; smoke containers removed |
 
 ## 5. Open blockers (not hidden)
 
 1. Hosted FastAPI runtime account/secrets, hosted LLM/embedding provider keys,
-   Vercel frontend account/domain, and production Turnstile keys. Supabase
-   staging DB is provisioned/migrated; keep its URI only in deployment secrets
-   and verify backup/restore and network/role restrictions.
+   Vercel frontend account/domain, and production Turnstile keys. Gemini
+   OpenAI-compatible staging values are pinned in `render.yaml`, including
+   768-D embeddings; live inference/embeddings remain unverified without a key.
+   Supabase staging DB is provisioned/migrated; keep its URI only in deployment
+   secrets and verify backup/restore and network/role restrictions.
 2. Production staging acceptance, backup/restore drill, multi-replica rate
-   limiting, monitoring, and approved policy corpus/retrieval-quality evaluation.
+   limiting, monitoring, real-Turnstile hosted verification, and approved
+   policy corpus/retrieval-quality evaluation.
 3. Temporary `meteorjson` fork lifecycle: migrate off the local `orjson` shim
    before 2027-05-31 or earlier if an upstream fixed release becomes available.
 
 ## 6. Repository state at report update
 
-Changes were committed and pushed to `origin/integration/phase6` (commits
-`5dad1e2`, `2875101`, `dc5adb4`, `a4694f2`, `34fb58b`), and draft PR #8 is open for this
-branch. Remote CI passed; the latest shim commit is being validated by the same
-workflow. Existing draft PR #7 is from `soniya-phase5-rag` and was not updated or
-merged; its single commit `21f8bff` is already an ancestor of PR #8. No merge to
-`main` was performed. The separate `feature/supabase-integration` branch was not
-merged.
+Changes were committed and pushed to `origin/integration/phase6` (through commit
+`3ec6473`, hosted-provider hardening and real-Turnstile E2E), and draft PR #8 is
+open for this branch. Remote CI runs `51614115239` and `51614123087` passed all
+frontend/backend/Docker jobs. Existing draft PR #7 is from `soniya-phase5-rag`
+and was not updated or merged; its single commit `21f8bff` is already an
+ancestor of PR #8. No merge to `main` was performed. The separate
+`feature/supabase-integration` branch was not merged.

@@ -67,7 +67,9 @@ controls remain open and prevent claiming hosted/production completion.
 - Live local-model routing smoke subset: 10/10 passed on `qwen2.5:latest`
   (10 cases, 8 real selector calls).
 - Guardrail suite: 28 adversarial cases passing.
-- Remote GitHub Actions run `51322771451` passed both frontend and backend jobs.
+- Remote GitHub Actions run `51322771451` passed both frontend and backend jobs;
+  run `51614115239` passed frontend, backend (**138 passed** including
+  `pip-audit`/migration), and Docker build/smoke after provider hardening.
 - Docker images rebuilt after observability changes and smoke-tested: API
   `/api/ready` 200 as non-root `app`, web `/` 200 as non-root `node`, security
   headers present; smoke containers removed.

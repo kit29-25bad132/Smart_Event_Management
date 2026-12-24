@@ -1,0 +1,82 @@
+services:
+  - type: web
+    name: smart-event-api-staging
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: integration/phase6
+    autoDeploy: true
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/ready
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_CONNECT_TIMEOUT_SECONDS
+        value: "10"
+      - key: DATABASE_POOL_SIZE
+        value: "5"
+      - key: DATABASE_MAX_OVERFLOW
+        value: "10"
+      - key: DATABASE_USE_PGBOUNCER
+        value: "false"
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: JWT_ALGORITHM
+        value: HS256
+      - key: JWT_ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "30"
+      - key: BACKEND_CORS_ORIGINS
+        sync: false
+      - key: RATE_LIMIT_ENABLED
+        value: "true"
+      - key: RATE_LIMIT_WINDOW_SECONDS
+        value: "60"
+      - key: RATE_LIMIT_DEFAULT_REQUESTS
+        value: "120"
+      - key: RATE_LIMIT_AUTH_REQUESTS
+        value: "20"
+      - key: RATE_LIMIT_AI_REQUESTS
+        value: "30"
+      - key: TRUST_PROXY_HEADERS
+        value: "true"
+      - key: SECURITY_HEADERS_ENABLED
+        value: "true"
+      - key: ENABLE_API_DOCS
+        value: "false"
+      - key: TURNSTILE_ENABLED
+        value: "true"
+      - key: TURNSTILE_SECRET_KEY
+        sync: false
+      - key: AGENT_MODEL_ENDPOINT
+        sync: false
+      - key: AGENT_MODEL
+        sync: false
+      - key: AGENT_MODEL_API_KEY
+        sync: false
+      - key: AGENT_MODEL_TIMEOUT_SECONDS
+        value: "60"
+      - key: AGENT_MODEL_MAX_RETRIES
+        value: "1"
+      - key: RAG_EMBEDDING_PROVIDER
+        value: openai_compatible
+      - key: RAG_EMBEDDING_ENDPOINT
+        sync: false
+      - key: RAG_EMBEDDING_MODEL
+        sync: false
+      - key: RAG_EMBEDDING_API_KEY
+        sync: false
+      - key: RAG_EMBEDDING_SEND_DIMENSIONS
+        value: "true"
+      - key: RAG_EMBEDDING_TIMEOUT_SECONDS
+        value: "30"
+      - key: RAG_PROVIDER_MAX_RETRIES
+        value: "1"
+      - key: RAG_ANSWER_TIMEOUT_SECONDS
+        value: "30"
+      - key: RAG_MIN_SIMILARITY
+        value: "0.65"

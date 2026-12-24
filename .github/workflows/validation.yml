@@ -58,6 +58,7 @@ jobs:
       - run: uv sync --locked --extra dev
       - run: uv lock --check
       - run: uv pip check
+      - run: uv run --with pip-audit python -m pip_audit
       - run: uv run alembic upgrade head
         env:
           JWT_SECRET_KEY: ci-disposable-test-secret-0123456789abcdef
@@ -68,3 +69,43 @@ jobs:
           TURNSTILE_ENABLED: "false"
           DATABASE_URL: postgresql+psycopg://smart_event:change-me-local-only@127.0.0.1:5435/smart_event_management
           TEST_DATABASE_URL: postgresql+psycopg://smart_event_test:change-me-test-only@127.0.0.1:5434/smart_event_test
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build backend image
+        run: docker build -t smart-event-api:ci ./backend
+      - name: Build frontend image
+        run: >-
+          docker build -t smart-event-web:ci
+          --build-arg NEXT_PUBLIC_API_URL=http://127.0.0.1:8001
+          --build-arg NEXT_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA
+          ./frontend
+      - name: Smoke backend container with platform PORT
+        run: |
+          docker run -d --name smart-event-api-ci -p 9000:9000 \
+            -e PORT=9000 \
+            -e JWT_SECRET_KEY=ci-disposable-test-secret-0123456789abcdef \
+            -e TURNSTILE_ENABLED=false \
+            -e DATABASE_URL=postgresql+psycopg://ci:ci@127.0.0.1:5432/ci \
+            smart-event-api:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:9000/api/health; then exit 0; fi
+            sleep 2
+          done
+          docker logs smart-event-api-ci
+          exit 1
+      - name: Smoke frontend container
+        run: |
+          docker run -d --name smart-event-web-ci -p 3000:3000 smart-event-web:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/ >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          docker logs smart-event-web-ci
+          exit 1
+      - name: Clean up smoke containers
+        if: always()
+        run: docker rm -f smart-event-api-ci smart-event-web-ci || true

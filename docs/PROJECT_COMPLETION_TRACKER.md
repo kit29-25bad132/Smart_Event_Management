@@ -1,6 +1,6 @@
 # Smart Event Management completion tracker
 
-Updated: 2026-12-23. Branch: `integration/phase6`.
+Updated: 2026-12-24. Branch: `integration/phase6`.
 
 Official roadmap source is now in the repository:
 `documents/Infosys_Agentic_AI_Smart_Event_Management_Complete_Roadmap.pdf`.
@@ -14,22 +14,33 @@ Final evidence and owner actions are tracked in
 | Week 6 RAG assistant | **VERIFIED COMPLETE locally; content evaluation open** | RAG pipeline/citations/provider errors and hybrid workflows tested; deterministic evaluation 66/66; live local routing smoke 10/10 on `qwen2.5:latest`. Approved production corpus and larger retrieval-quality evaluation remain owner/content work. |
 | Week 7 product quality & observability | **VERIFIED COMPLETE (local)** | Server-backed frontend (22 routes); ESLint/typecheck/build pass; browser E2E **7 passed** with disposable isolated admin; persisted `agent_sessions`/`agent_runs`/`tool_calls`/`audit_logs` at migration head `0006_observability`, admin agent-activity UI reads backend; secrets/document excerpts redacted. |
 | Week 8 testing & Docker/CI | **VERIFIED (local + remote CI)** | Backend **128 passed in 30.45s**; 28 guardrail tests; Dockerfiles/compose prepared; latest backend/frontend images rebuilt and smoke-tested (ready/health, non-root users, headers); remote GitHub Actions run `51322771451` passed frontend + backend. |
-| Supabase managed database | **BLOCKED — OWNER ACTION REQUIRED** | Credentials/project access unavailable; local PostgreSQL compatibility and migration to `0006_observability` verified (`local_validation_20261222`, `local_e2e_20261223`). Owner: provision, back up, migrate, verify `/api/ready`. |
-| Hosted FastAPI | **BLOCKED — OWNER ACTION REQUIRED** | Dockerfile/health endpoints prepared; no hosted runtime/secrets. Owner: deploy with strong JWT secret, CORS, production Turnstile, DB pooling, HTTPS smoke. |
+| Supabase managed database | **STAGING DB MIGRATED AND E2E-VALIDATED** | Supabase project `urnmqiwdzjxjurxvdezl` (PostgreSQL 17.12, session pooler/TLS) migrated `0001` -> `0006_observability`; `pgvector 0.8.2` installed in `public`; schema/constraints verified. Full browser E2E passed via local API/frontend against it; disposable rows removed (0 app rows remaining). Remaining: secret-manager storage, backup/restore, network/role restrictions, hosted API `/api/ready` check. |
+| Hosted FastAPI | **BLOCKED - ACCOUNT/SECRETS REQUIRED** | Dockerfile honors platform `PORT`; `render.yaml` staging blueprint added; local API/web E2E against Supabase passed 7/7. No hosted runtime token/account, production env, or model/embedding keys. Owner: deploy and smoke test HTTPS health/readiness/API. |
 | Hosted AI inference | **BLOCKED — EXTERNAL DEPENDENCY** | Local Ollama validated (`qwen2.5:latest` routing 10/10, `nomic-embed-text` 768-D). Owner: approved hosted model/embedding provider + corpus re-embed/live evaluation. |
-| Vercel frontend | **BLOCKED — OWNER ACTION REQUIRED** | Production build validated (22 routes); Vercel project/API URL/Turnstile site config unavailable. |
+| Vercel frontend | **BLOCKED - ACCOUNT ACCESS REQUIRED** | Production build validated (22 routes); no Vercel auth token/project or production Turnstile site key/API origin. Owner: deploy with hosted HTTPS `NEXT_PUBLIC_API_URL` and Turnstile keys, verify headers/login/CORS/chat/scanner. |
 | Production acceptance | **BLOCKED — OWNER ACTION REQUIRED** | Requires hosted staging, backup/restore drill, load/UAT, and explicit release approval. Temporary `meteorjson` fork lifecycle must be tracked before 2027-05-31. |
 
-Latest verified evidence (2026-12-23):
+Latest verified evidence (2026-12-24):
 
+- Supabase staging DB: PostgreSQL 17.12, Alembic head `0006_observability`,
+  `pgvector 0.8.2` installed; application tables/constraints/indexes verified.
+- Hosted-persistence browser E2E: **7 passed** with local API/frontend wired to
+  Supabase staging and a disposable admin; cleanup verified 0 remaining app
+  rows; assistant history isolation race fixed and covered.
 - Backend full suite: **128 passed in 30.45s** on disposable PostgreSQL at
-  `0006_observability`.
+  `0006_observability` (prior local DB run); current workspace unit run:
+  **101 passed, 27 skipped** because `TEST_DATABASE_URL` was unset.
 - Deterministic AI evaluation: **66/66 (100%)**; live-provider routing smoke:
   **10/10 (100%)** on 10 cases / 8 real selector calls.
 - Frontend: `npm run lint`, `npm run typecheck`, `npm run build` (22 routes);
-  Playwright E2E **7 passed**.
+  `npm audit` 0 vulnerabilities; Playwright E2E **7 passed** locally and
+  **7 passed** against Supabase staging.
 - Remote GitHub Actions run `51322771451` passed both jobs (frontend 25s,
-  backend 39s, including migration and pytest).
+  backend 39s, including migration and pytest); updated workflow adds
+  `pip-audit` and Docker build/smoke jobs pending push validation.
+- Backend Dockerfile now honors platform `PORT`; `render.yaml` staging blueprint
+  added; backend unit run `101 passed, 27 skipped`; `uv lock --check`,
+  `uv pip check`, and `pip-audit` clean (local `orjson` shim skipped by audit).
 - Docker images rebuilt after observability changes and smoke-tested: API
   `/api/ready` 200 as non-root `app`, web `/` 200 as non-root `node`, headers
   present, smoke containers removed afterward.
@@ -44,7 +55,8 @@ Latest verified evidence (2026-12-23):
   `21f8bff` is already an ancestor of PR #8; PR #7 was not updated or merged.
   No merge to `main` was performed and the Supabase branch was not merged.
 
-Known residual blockers: hosted deployment/secrets; approved policy corpus and
-retrieval-quality evaluation; production staging/operations acceptance; temporary
-`meteorjson` fork migration before 2027-05-31. See
+Known residual blockers: hosted FastAPI/Render account and secrets, Vercel
+account/Turnstile/mobile config, hosted model/embedding provider keys, approved
+policy corpus and retrieval-quality evaluation, production staging/operations
+acceptance, and temporary `meteorjson` fork migration before 2027-05-31. See
 `docs/REMAINING_BLOCKERS.md`.

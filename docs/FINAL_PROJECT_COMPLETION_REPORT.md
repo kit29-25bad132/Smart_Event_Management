@@ -1,19 +1,22 @@
 # Final project completion report
 
-Date: 2026-12-23. Branch: `integration/phase6`. Repository:
+Date: 2026-12-24. Branch: `integration/phase6`. Repository:
 `Smart_Event_Management_integration`.
 
 ## 1. Executive verdict
 
-**Local functional scope is complete and verified. Hosted production deployment
-and security risk acceptance remain open owner actions.**
+**Local functional scope is complete and verified; managed Supabase staging DB
+is migrated and E2E-validated through a local API/frontend. Hosted application
+deployment and security risk acceptance remain open owner actions.**
 
 The application now satisfies the local roadmap scope for an eight-week Agentic
 AI Smart Event Management project: authenticated event/venue/registration
 workflows, a bounded LangGraph agent with controlled tools, RAG policy answers
 with citations, server-backed frontend, persisted agent/audit observability, AI
 evaluation, guardrail coverage, tests, Docker/CI validation, and documentation.
-No hosted deployment is claimed; remote GitHub Actions CI passed on 2026-12-23.
+No hosted backend/frontend deployment is claimed; managed Supabase is migrated
+to `0006_observability` and passed the 7-test browser suite via a local
+API/frontend, and remote GitHub Actions CI passed on 2026-12-23.
 
 ## 2. Completed scope
 
@@ -25,6 +28,10 @@ No hosted deployment is claimed; remote GitHub Actions CI passed on 2026-12-23.
   feedback, notifications, saved events, tickets/check-in, and admin management.
 - PostgreSQL schema with pgvector knowledge storage and Alembic chain ending at
   `0006_observability`.
+- Managed Supabase staging database (`urnmqiwdzjxjurxvdezl`, PostgreSQL 17.12,
+  session pooler/TLS): migrations `0001` through `0006_observability` applied,
+  `pgvector 0.8.2` installed in `public`, all application tables, indexes, and
+  check constraints verified; disposable E2E rows removed afterward.
 - New observability persistence:
   - `agent_sessions`, `agent_runs`, `tool_calls`, `audit_logs`
   - request ID/session grouping, provider/model, intent, latency, status,
@@ -73,7 +80,9 @@ No hosted deployment is claimed; remote GitHub Actions CI passed on 2026-12-23.
   notifications, feedback, admin events/venues/users/feedback/registrations/
   scan, and persisted admin agent activity.
 - Chat widget and full assistant page send `session_id`; widget history resets
-  on token/account changes.
+  on token/account changes. Full-page assistant history is keyed synchronously
+  by the JWT `sub` and persisted immediately on each change, preventing
+  cross-account leakage and loss during slow profile loads/early navigation.
 - Admin agent-activity page reads persisted runs from the backend every 15s with
   expandable tool traces and metadata; no in-memory run storage remains.
 - Frontend lint, TypeScript typecheck, production build, and browser E2E pass.
@@ -86,7 +95,8 @@ No hosted deployment is claimed; remote GitHub Actions CI passed on 2026-12-23.
 - Full backend regression: **128 passed** on disposable PostgreSQL at migration
   head `0006_observability`.
 - Browser E2E: **7 passed** against local API/frontend with a disposable admin
-  in an isolated database.
+  in an isolated database, and **7 passed again** against local API/frontend
+  wired to Supabase staging (with verified cleanup to 0 app rows).
 - Detailed evidence: `docs/AI_EVALUATION_REPORT.md`,
   `docs/SECURITY_AUDIT_REPORT.md`, `docs/PHASE6_INTEGRATION_REPORT.md`.
 
@@ -96,8 +106,9 @@ No hosted deployment is claimed; remote GitHub Actions CI passed on 2026-12-23.
   security headers.
 - `docker-compose.yml` for loopback-bound local dev/test PostgreSQL with
   pgvector; non-destructive PowerShell helper scripts.
-- `.github/workflows/validation.yml` for frontend/backend CI with isolated DB
-  and migration step.
+- `.github/workflows/validation.yml` for frontend/backend CI with isolated DB,
+  dependency audit, and Docker build/smoke jobs; `render.yaml` backend staging
+  blueprint; backend Docker image supports platform `PORT`.
 - Official roadmap PDF copied to
   `documents/Infosys_Agentic_AI_Smart_Event_Management_Complete_Roadmap.pdf`.
 - Delivery docs: deployment guide, demo guide, security audit, AI evaluation,
@@ -113,7 +124,9 @@ No hosted deployment is claimed; remote GitHub Actions CI passed on 2026-12-23.
   coverage.
 - **Containerization/CI/deployment:** Docker images rebuilt and smoke-tested
   after observability changes; remote GitHub Actions CI passed on
-  `integration/phase6`; hosted deployment remains incomplete.
+  `integration/phase6`; Supabase staging DB migrated and E2E-validated;
+  hosted backend/frontend deployment remains incomplete due missing
+  accounts/secrets.
 - **Non-functional security/reliability:** strong local coverage with dependency
   audit clean; production remains blocked by unprovisioned hosted
   secrets/Turnstile/operations controls and the temporary `meteorjson` fork
@@ -126,21 +139,24 @@ See `docs/REQUIREMENTS_TRACEABILITY_MATRIX.md` and
 
 | Check | Latest measured result |
 |---|---|
-| Backend full suite (`uv run python -m pytest -q`, disposable PostgreSQL) | **128 passed in 27.70s** |
+| Backend full suite (`uv run python -m pytest -q`, disposable PostgreSQL) | **128 passed in 27.70s** (prior local PG run); current workspace unit run **101 passed, 27 skipped** (`TEST_DATABASE_URL` unset) |
 | Dependency audit (`uv pip check` + `pip-audit`) | **Clean**; 0 known vulnerabilities after `meteorjson` shim |
 | Deterministic AI evaluation | **66/66 passed (100%)** |
 | Live local-model routing smoke subset | **10/10 passed (100%)**; 8 real selector calls |
 | Guardrail suite | **28 adversarial tests passing** (included in 128) |
 | Frontend lint/typecheck/build | Passed; 22 routes |
-| Playwright E2E | **7 passed** against local API/web and disposable DB |
-| Migration head | `0006_observability` |
+| Playwright E2E | **7 passed** against local API/web + disposable local DB; **7 passed** again against local API/web + Supabase staging (cleanup verified 0 app rows) |
+| Migration head | `0006_observability` (local PostgreSQL and Supabase staging) |
+| Supabase staging DB | PostgreSQL 17.12, `0006_observability`, pgvector `0.8.2` in `public`; schema/constraints verified |
 | Remote GitHub Actions CI | **Passed** run `51322771451` (frontend 25s, backend 39s) |
 | Docker smoke after latest changes | API `/api/ready` 200 as non-root `app` with `meteorjson` shim import; web `/` 200 as non-root `node`; security headers present; smoke containers removed |
 
 ## 5. Open blockers (not hidden)
 
-1. Hosted PostgreSQL/Supabase, FastAPI, LLM/embedding provider, Vercel frontend,
-   and production secrets/Turnstile.
+1. Hosted FastAPI runtime account/secrets, hosted LLM/embedding provider keys,
+   Vercel frontend account/domain, and production Turnstile keys. Supabase
+   staging DB is provisioned/migrated; keep its URI only in deployment secrets
+   and verify backup/restore and network/role restrictions.
 2. Production staging acceptance, backup/restore drill, multi-replica rate
    limiting, monitoring, and approved policy corpus/retrieval-quality evaluation.
 3. Temporary `meteorjson` fork lifecycle: migrate off the local `orjson` shim

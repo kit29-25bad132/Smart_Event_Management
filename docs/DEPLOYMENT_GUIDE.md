@@ -1,8 +1,10 @@
 # Deployment guide
 
-Date: 2026-12-23. This guide covers local validation and the prepared Docker/
-CI path. Hosted deployment is **not completed**; the owner actions at the end
-are required before production traffic.
+Date: 2026-12-24. This guide covers local validation and the prepared Docker/
+CI path. Managed Supabase staging is migrated to `0006_observability` and
+validated by the full browser E2E through a local API/frontend. Hosted backend/
+frontend deployment is **not completed**; the owner actions at the end remain
+required before production traffic.
 
 ## 1. Components and prerequisites
 
@@ -152,23 +154,34 @@ docker build -t smart-event-web:local --build-arg NEXT_PUBLIC_API_URL=http://127
   were removed.
 
 GitHub Actions: `.github/workflows/validation.yml` runs frontend install/audit/
-lint/typecheck/build and backend locked sync/migration/pytest against an isolated
-`pgvector/pgvector:0.8.0-pg16` service. It is configured for pull requests,
-pushes to `integration/phase6`/`main`, and manual dispatch. Remote run
-`51322771451` passed on `integration/phase6` (frontend 25s, backend 39s). A later
-CI fix changed the dependency check to `uv pip check` so the locked project
-environment, not runner system packages, is validated.
+lint/typecheck/build, backend locked sync/`pip-audit`/migration/pytest against an
+isolated `pgvector/pgvector:0.8.0-pg16` service, and Docker build/smoke jobs.
+It is configured for pull requests, pushes to `integration/phase6`/`main`, and
+manual dispatch. Remote run `51322771451` passed on `integration/phase6`
+(frontend 25s, backend 39s); the added `pip-audit` and Docker jobs await the
+next pushed run. Backend Docker supports platform-injected `PORT` for Render
+(`render.yaml` blueprint, health path `/api/ready`).
+
+Supabase staging: DSN/build migrations were run against session pooler port
+`5432` only (not transaction port `6543`); Alembic reached
+`0006_observability`, `pgvector 0.8.2` was installed, and the full 7-test
+browser suite passed through local API + built frontend, after which disposable
+rows were deleted and cleanup confirmed 0 rows. Keep credentials in the ignored
+`.env`/deployment secret store, never commit them or print full URIs.
 
 ## 6. Hosted deployment owner checklist
 
-1. **Managed PostgreSQL / Supabase**: create the project, enable pgvector if
-   used, set network/TLS restrictions, store connection string in secret
-   manager, run Alembic to `0006_observability` in a maintenance window, then
-   verify `/api/ready` and `alembic current`.
-2. **Hosted FastAPI**: deploy backend container (or managed Python service) with
-   production env: strong JWT secret, exact CORS origins, Turnstile enabled and
-   real secret, database URL with pool/PgBouncer settings, provider endpoint/key,
-   `ENVIRONMENT=production`. Confirm non-root runtime and healthcheck.
+1. **Managed PostgreSQL / Supabase**: staging project is migrated to
+   `0006_observability` with pgvector enabled. Remaining owner steps: store the
+   session-pooler connection string in the deployment secret manager, apply
+   network/role restrictions, verify backup/restore, and re-check
+   `alembic current` + `/api/ready` after the hosted API attaches. Never point
+   Alembic at transaction pooler port `6543`.
+2. **Hosted FastAPI**: deploy backend container (`render.yaml` blueprint ready)
+   with production env: strong JWT secret, exact CORS origins, Turnstile enabled
+   and real secret, database URL with pool/PgBouncer settings, provider
+   endpoint/key, `ENVIRONMENT=production`. Confirm non-root runtime, platform
+   `PORT`, and HTTPS healthcheck `/api/ready`.
 3. **Hosted model/embeddings**: point `AGENT_MODEL_*` at an approved
    OpenAI-compatible tool-calling provider and configure embedding provider.
    Re-embed or ingest the approved policy corpus with the production model; run

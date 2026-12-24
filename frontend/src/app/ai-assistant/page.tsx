@@ -2,7 +2,7 @@
 import { useT } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import EventCard from "@/components/EventCard";
-import { chat, getEvents, getMe } from "@/services/api";
+import { chat, getEvents } from "@/services/api";
 import type { EventItem } from "@/lib/types";
 
 type Step = { tool: string; status: string };
@@ -11,6 +11,21 @@ type Conv = { id: string; title: string; updated: number; msgs: Msg[] };
 
 const KEY = "chats:user:";
 const SUGGESTIONS = ["Find upcoming events", "Recommend events", "Find venues near me", "How to register for an event?", "What are the ticket prices?", "How can I cancel a booking?"];
+
+function tokenKey(): string | null {
+  if (typeof window === "undefined") return null;
+  const raw = localStorage.getItem("token") ?? sessionStorage.getItem("token");
+  if (!raw) return null;
+  const part = raw.split(".")[1];
+  if (!part) return raw;
+  try {
+    const base64 = part.replace(/-/g, "+").replace(/_/g, "/");
+    const payload = JSON.parse(atob(base64.padEnd(base64.length + (4 - base64.length % 4) % 4, "="))) as { sub?: string };
+    return payload.sub ?? null;
+  } catch {
+    return null;
+  }
+}
 const CONFIRM = /CONFIRM CANCEL (?:EVENT|REGISTRATION) [0-9a-fA-F-]{36}/;
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 const time = (t: number) => new Date(t).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
@@ -41,23 +56,37 @@ export default function Assistant() {
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    let cancelled = false;
-    getMe().then((user) => {
-      if (cancelled) return;
-      const key = KEY + user.email.toLowerCase();
-      setHistoryKey(key);
-      try { const saved = JSON.parse(localStorage.getItem(key) ?? "[]") as Conv[]; setConvs(saved); setActiveId(saved[0]?.id ?? ""); } catch { /* start empty */ }
-      setLoaded(true);
-    }).catch(() => { if (!cancelled) setLoaded(true); });
+    const id = tokenKey();
+    if (!id) { setLoaded(true); getEvents().then(setEvents).catch(() => {}); return; }
+    const key = KEY + id;
+    setHistoryKey(key);
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) ?? "[]") as Conv[];
+      setConvs((current) => {
+        if (current.length === 0) return saved;
+        const known = new Set(current.map((c) => c.id));
+        return [...current, ...saved.filter((c) => !known.has(c.id))].slice(0, 20);
+      });
+      setActiveId((current) => current || saved[0]?.id || "");
+    } catch { /* start empty */ }
+    setLoaded(true);
     getEvents().then(setEvents).catch(() => {});
-    return () => { cancelled = true; };
   }, []);
   useEffect(() => { if (loaded && historyKey) try { localStorage.setItem(historyKey, JSON.stringify(convs)); } catch { /* storage full */ } }, [convs, loaded, historyKey]);
 
   const active = convs.find((c) => c.id === activeId);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [active?.msgs.length, busy]);
 
-  const add = (cid: string, m: Msg) => setConvs((cs) => cs.map((c) => (c.id === cid ? { ...c, updated: Date.now(), msgs: [...c.msgs, m].slice(-100) } : c)));
+  const persist = (next: Conv[]) => {
+    if (!loaded || !historyKey) return;
+    try { localStorage.setItem(historyKey, JSON.stringify(next)); } catch { /* storage full */ }
+  };
+  const update = (fn: (cs: Conv[]) => Conv[]) => setConvs((cs) => {
+    const next = fn(cs);
+    persist(next);
+    return next;
+  });
+  const add = (cid: string, m: Msg) => update((cs) => cs.map((c) => (c.id === cid ? { ...c, updated: Date.now(), msgs: [...c.msgs, m].slice(-100) } : c)));
 
   async function send(raw: string, retryOf?: string) {
     const message = raw.trim();
@@ -65,10 +94,10 @@ export default function Assistant() {
     let cid = activeId;
     if (!active) {
       cid = uid();
-      setConvs((cs) => [{ id: cid, title: message.slice(0, 40), updated: Date.now(), msgs: [] }, ...cs].slice(0, 20));
+      update((cs) => [{ id: cid, title: message.slice(0, 40), updated: Date.now(), msgs: [] }, ...cs].slice(0, 20));
       setActiveId(cid);
     }
-    if (retryOf) setConvs((cs) => cs.map((c) => (c.id === cid ? { ...c, msgs: c.msgs.filter((m) => m.id !== retryOf) } : c)));
+    if (retryOf) update((cs) => cs.map((c) => (c.id === cid ? { ...c, msgs: c.msgs.filter((m) => m.id !== retryOf) } : c)));
     else add(cid, { id: uid(), me: true, text: message, at: Date.now() });
     setText(""); setBusy(true);
     try {
@@ -81,8 +110,8 @@ export default function Assistant() {
   }
 
   const lastUser = (before: string) => { const i = active?.msgs.findIndex((m) => m.id === before) ?? -1; return [...(active?.msgs.slice(0, i) ?? [])].reverse().find((m) => m.me)?.text ?? ""; };
-  const clear = () => { if (!confirmClear) return setConfirmClear(true); setConvs((cs) => cs.map((c) => (c.id === activeId ? { ...c, msgs: [] } : c))); setConfirmClear(false); };
-  const remove = (id: string) => { setConvs((cs) => cs.filter((c) => c.id !== id)); if (id === activeId) setActiveId(""); };
+  const clear = () => { if (!confirmClear) return setConfirmClear(true); update((cs) => cs.map((c) => (c.id === activeId ? { ...c, msgs: [] } : c))); setConfirmClear(false); };
+  const remove = (id: string) => { update((cs) => cs.filter((c) => c.id !== id)); if (id === activeId) setActiveId(""); };
   const mentioned = (m: Msg) => (m.me ? [] : events.filter((e) => m.text.toLowerCase().includes(e.title.toLowerCase())).slice(0, 3));
   const lastAi = [...(active?.msgs ?? [])].reverse().find((m) => !m.me);
 

@@ -7,8 +7,11 @@ from sqlalchemy.orm import Session
 from app.models import Event, EventStatus, Registration, RegistrationStatus, Venue
 
 
-def create(db: Session, data):
-    venue = Venue(**data.model_dump())
+def create(db: Session, data, *, venue_id: UUID | None = None):
+    values = data.model_dump()
+    if venue_id is not None:
+        values["id"] = venue_id
+    venue = Venue(**values)
     db.add(venue)
     db.commit()
     db.refresh(venue)

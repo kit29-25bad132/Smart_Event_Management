@@ -55,7 +55,7 @@ services:
       - key: AGENT_MODEL_ENDPOINT
         value: https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
       - key: AGENT_MODEL
-        value: gemini-2.5-flash
+        value: gemini-3.5-flash-lite
       - key: AGENT_MODEL_API_KEY
         sync: false
       - key: AGENT_MODEL_TIMEOUT_SECONDS

@@ -148,6 +148,29 @@ def test_embedding_provider_retries_429_and_honors_retry_after(monkeypatch):
     sleep.assert_called_once_with(2.0)
 
 
+def test_embedding_provider_accepts_gemini_missing_first_index(monkeypatch):
+    request = httpx.Request("POST", "https://example.test/embeddings")
+    first = [1.0] + [0.0] * (EMBEDDING_DIMENSIONS - 1)
+    second = [0.0, 1.0] + [0.0] * (EMBEDDING_DIMENSIONS - 2)
+    response = httpx.Response(
+        200,
+        request=request,
+        json={
+            "data": [
+                {"embedding": first, "object": "embedding"},
+                {"index": 1, "embedding": second, "object": "embedding"},
+            ]
+        },
+    )
+    monkeypatch.setattr(provider_http.httpx, "post", Mock(return_value=response))
+    provider = OpenAICompatibleEmbeddingProvider(
+        "https://example.test/embeddings",
+        "gemini-embedding-001",
+    )
+
+    assert provider.embed_documents(["policy one", "policy two"]) == [first, second]
+
+
 def test_embedding_provider_caps_retry_after_and_does_not_retry_client_errors(monkeypatch):
     request = httpx.Request("POST", "https://example.test/embeddings")
     post = Mock(return_value=httpx.Response(400, request=request))

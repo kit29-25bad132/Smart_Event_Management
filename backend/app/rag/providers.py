@@ -105,9 +105,22 @@ class OpenAICompatibleEmbeddingProvider:
             data = response.json()["data"]
             if not isinstance(data, list) or len(data) != len(texts):
                 raise ValueError("Invalid embedding response count")
-            ordered = sorted(data, key=lambda item: item["index"])
-            if [item["index"] for item in ordered] != list(range(len(texts))):
-                raise ValueError("Invalid embedding response order")
+            indexed: list[tuple[int, dict]] = []
+            seen: set[int] = set()
+            for position, item in enumerate(data):
+                if not isinstance(item, dict):
+                    raise ValueError("Invalid embedding response item")
+                index = item.get("index", position)
+                if (
+                    not isinstance(index, int)
+                    or isinstance(index, bool)
+                    or index in seen
+                    or not 0 <= index < len(texts)
+                ):
+                    raise ValueError("Invalid embedding response order")
+                seen.add(index)
+                indexed.append((index, item))
+            ordered = [item for _, item in sorted(indexed, key=lambda pair: pair[0])]
             return [_validate_embedding(item["embedding"]) for item in ordered]
         except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
             raise RagProviderError(

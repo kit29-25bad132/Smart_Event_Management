@@ -1,4 +1,4 @@
-from unittest.mock import Mock
+﻿from unittest.mock import Mock
 from uuid import uuid4
 
 import httpx
@@ -14,7 +14,8 @@ from app.rag.chunking import DocumentParseError, extract_text, split_into_chunks
 from app.rag.providers import (
     EMBEDDING_DIMENSIONS,
     EMBEDDING_ENDPOINT,
-    OpenAIEmbeddingProvider,
+    OllamaEmbeddingProvider,
+    OpenAICompatibleEmbeddingProvider,
     RagProviderError,
 )
 from app.rag import service
@@ -55,9 +56,34 @@ def test_chunking_rejects_invalid_size_configuration():
 def test_embedding_provider_orders_results_and_validates_dimensions(monkeypatch):
     vector_a = [1.0] + [0.0] * (EMBEDDING_DIMENSIONS - 1)
     vector_b = [0.0, 1.0] + [0.0] * (EMBEDDING_DIMENSIONS - 2)
-    response_many = httpx.Response(
+
+    responses = [
+        httpx.Response(200, request=httpx.Request("POST", EMBEDDING_ENDPOINT), json={"embedding": vector_a}),
+        httpx.Response(200, request=httpx.Request("POST", EMBEDDING_ENDPOINT), json={"embedding": vector_b}),
+        httpx.Response(200, request=httpx.Request("POST", EMBEDDING_ENDPOINT), json={"embedding": vector_a}),
+    ]
+    post = Mock(side_effect=responses)
+    monkeypatch.setattr(httpx, "post", post)
+
+    provider = OllamaEmbeddingProvider()
+    assert provider.embed_documents(["first", "second"]) == [vector_a, vector_b]
+    assert provider.embed_query("question") == vector_a
+    assert post.call_count == 3
+
+
+def test_embedding_provider_surfaces_provider_errors(monkeypatch):
+    monkeypatch.setattr(httpx, "post", Mock(side_effect=httpx.ConnectError("unavailable")))
+
+    with pytest.raises(RagProviderError, match="Ollama embedding request failed"):
+        OllamaEmbeddingProvider().embed_query("question")
+
+
+def test_openai_compatible_embedding_provider_orders_and_authenticates(monkeypatch):
+    vector_a = [1.0] + [0.0] * (EMBEDDING_DIMENSIONS - 1)
+    vector_b = [0.0, 1.0] + [0.0] * (EMBEDDING_DIMENSIONS - 2)
+    response = httpx.Response(
         200,
-        request=httpx.Request("POST", EMBEDDING_ENDPOINT),
+        request=httpx.Request("POST", "https://embeddings.example.test/v1/embeddings"),
         json={
             "data": [
                 {"index": 1, "embedding": vector_b},
@@ -65,41 +91,59 @@ def test_embedding_provider_orders_results_and_validates_dimensions(monkeypatch)
             ]
         },
     )
-    response_one = httpx.Response(
-        200,
-        request=httpx.Request("POST", EMBEDDING_ENDPOINT),
-        json={"data": [{"index": 0, "embedding": vector_a}]},
-    )
-    post = Mock(side_effect=[response_many, response_one])
+    post = Mock(return_value=response)
     monkeypatch.setattr(httpx, "post", post)
-
-    provider = OpenAIEmbeddingProvider("test-key")
-    assert provider.embed_documents(["first", "second"]) == [vector_a, vector_b]
-    assert provider.embed_query("question") == vector_a
-    assert post.call_args_list[0].kwargs["headers"]["Authorization"] == "Bearer test-key"
-
-
-def test_embedding_provider_surfaces_provider_errors(monkeypatch):
-    monkeypatch.setattr(
-        httpx,
-        "post",
-        Mock(side_effect=httpx.ConnectError("unavailable")),
+    provider = OpenAICompatibleEmbeddingProvider(
+        "https://embeddings.example.test/v1/embeddings",
+        "embed-model",
+        api_key="test-key",
+        send_dimensions=True,
     )
 
-    with pytest.raises(RagProviderError, match="request failed"):
-        OpenAIEmbeddingProvider("test-key").embed_query("question")
+    assert provider.embed_documents(["first", "second"]) == [vector_a, vector_b]
+    kwargs = post.call_args.kwargs
+    assert kwargs["headers"] == {"Authorization": "Bearer test-key"}
+    assert kwargs["json"] == {
+        "model": "embed-model",
+        "input": ["first", "second"],
+        "dimensions": EMBEDDING_DIMENSIONS,
+    }
+
+
+def test_openai_compatible_embedding_provider_rejects_bad_order(monkeypatch):
+    vector = [1.0] * EMBEDDING_DIMENSIONS
+    response = httpx.Response(
+        200,
+        request=httpx.Request("POST", "https://embeddings.example.test/v1/embeddings"),
+        json={
+            "data": [
+                {"index": 0, "embedding": vector},
+                {"index": 0, "embedding": vector},
+            ]
+        },
+    )
+    monkeypatch.setattr(httpx, "post", Mock(return_value=response))
+    provider = OpenAICompatibleEmbeddingProvider(
+        "https://embeddings.example.test/v1/embeddings",
+        "embed-model",
+    )
+
+    with pytest.raises(RagProviderError, match="OpenAI-compatible embedding request failed"):
+        provider.embed_documents(["first", "second"])
 
 
 def test_embedding_provider_rejects_malformed_vectors(monkeypatch):
+    vector = [1.0] * EMBEDDING_DIMENSIONS
+    vector[10] = "invalid"
     response = httpx.Response(
         200,
         request=httpx.Request("POST", EMBEDDING_ENDPOINT),
-        json={"data": [{"index": 0, "embedding": [1.0, "invalid"]}]},
+        json={"embedding": vector},
     )
     monkeypatch.setattr(httpx, "post", Mock(return_value=response))
 
-    with pytest.raises(RagProviderError, match="invalid vector"):
-        OpenAIEmbeddingProvider("test-key").embed_query("question")
+    with pytest.raises(RagProviderError, match="Ollama embedding request failed"):
+        OllamaEmbeddingProvider().embed_query("question")
 
 
 def test_answer_without_relevant_evidence_does_not_call_generator(monkeypatch):
@@ -160,9 +204,16 @@ def test_answer_returns_only_validated_source_citations(monkeypatch):
     ]
 
 
+def test_lexical_policy_signal_catches_paraphrased_cancellation():
+    assert service._lexical_similarity(
+        "How do I cancel my registration?",
+        "Cancellation policy: cancel your registration before the event.",
+    ) >= service.LEXICAL_MINIMUM
+
+
 @pytest.mark.parametrize(
     "answer",
-    ["There is no citation.", "The answer is [S99]."],
+    ["There is no citation.", "The answer is [S99].", "Registration successful [S1].", "You are registered [S1].", "Insufficient evidence [S1]."],
 )
 def test_answer_rejects_missing_or_invented_citations(monkeypatch, answer):
     monkeypatch.setattr(
@@ -213,8 +264,7 @@ def test_knowledge_upload_is_admin_only(monkeypatch):
     monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: user)
     monkeypatch.setitem(app.dependency_overrides, get_db, lambda: object())
     embedder = Mock()
-    monkeypatch.setattr(rag_api, "_embedding_provider", lambda: embedder)
-
+    monkeypatch.setattr(rag_api, "get_embedding_provider", lambda: embedder)
     try:
         with TestClient(app) as client:
             response = client.post(
@@ -227,3 +277,4 @@ def test_knowledge_upload_is_admin_only(monkeypatch):
 
     assert response.status_code == 403
     embedder.embed_documents.assert_not_called()
+

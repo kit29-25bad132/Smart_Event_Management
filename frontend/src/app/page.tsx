@@ -5,9 +5,8 @@ import { useRouter } from "next/navigation";
 import EventPass from "@/components/EventPass";
 import { getEvents } from "@/services/api";
 import { useT } from "@/lib/i18n";
-import type { EventItem } from "@/lib/mocks";
+import type { EventItem } from "@/lib/types";
 
-const stats = [["10K+", "Attendees"], ["300+", "Events Hosted"], ["50+", "Top Venues"], ["99.9%", "Uptime"]];
 const floaters = [["🎟️", "left-[6%] top-[24%]", "0s"], ["📅", "right-[8%] top-[20%]", "1.2s"], ["🎤", "left-[11%] bottom-[26%]", "2.1s"], ["💡", "right-[12%] bottom-[22%]", "0.6s"], ["🎓", "left-[47%] top-[12%]", "1.8s"]];
 const features = [["🔎", "Smart search", "Find events by name, date or open seats."], ["🤖", "AI assistant", "Ask in plain language and let the assistant register you."], ["📊", "Seat tracking", "See how full an event is before you decide."], ["📅", "Calendar view", "See the whole month and add events to your calendar."], ["🎫", "QR tickets", "Get a QR ticket for every booking and show it at the entrance."], ["🔒", "Secure sign in", "Human verification, session timeout and protected pages."]];
 const steps = [["1. Sign up", "Create your free account in a minute."], ["2. Ask or browse", "Search events, or tell the assistant what you want."], ["3. Get your ticket", "Register, then add the event to your calendar."]];
@@ -43,9 +42,6 @@ export default function Home() {
             <Link href="/events" className="btn !bg-marigold !px-6 !py-3 !text-ink">{t("Explore All Events")} →</Link>
             <Link href="/register" className="btn-outline !px-6 !py-3">{t("Join SmartEvent")}</Link>
           </div>
-          <dl className="mx-auto mt-14 grid max-w-3xl grid-cols-2 gap-6 border-t border-white/15 pt-8 sm:grid-cols-4">
-            {stats.map(([n, l]) => <div key={l}><dd className="text-3xl font-extrabold sm:text-4xl">{n}</dd><dt className="text-sm opacity-75">{l}</dt></div>)}
-          </dl>
         </div>
       </section>
 

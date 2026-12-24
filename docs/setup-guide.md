@@ -6,15 +6,16 @@ Use Windows PowerShell for the frontend and repository tasks. Use Ubuntu WSL2 fo
 
 ```powershell
 cd backend
-py -3.14 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -e ".[dev]"
+uv sync --locked --extra dev
 Copy-Item .env.example .env
-python -c "import fastapi, sqlalchemy, alembic, jwt; print('backend imports: PASS')"
-python -m pytest -v
-uvicorn app.main:app --reload --port 8001
+uv run python -c "import fastapi, sqlalchemy, alembic, jwt; print('backend imports: PASS')"
+uv run python -m pytest -q
+uv run python -m uvicorn app.main:app --reload --port 8001
 ```
+
+Use Python 3.12 and set a non-placeholder `JWT_SECRET_KEY` of at least 32
+characters. On machines where native binaries are blocked, use the Docker/Linux
+workflow instead of changing security policy.
 
 `/api/ready` requires a reachable development PostgreSQL database configured in `backend/.env`; `/api/health` and `/docs` do not. Never copy production credentials into examples or tests.
 

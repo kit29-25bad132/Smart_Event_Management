@@ -1,4 +1,4 @@
-import uuid
+﻿import uuid
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import Boolean, ForeignKey, Integer, String, Text, UniqueConstraint
@@ -55,5 +55,6 @@ class KnowledgeChunk(Base):
     )
     chunk_index: Mapped[int] = mapped_column(Integer, nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
-    embedding: Mapped[list[float]] = mapped_column(Vector(1536), nullable=False)
+    legacy_embedding: Mapped[list[float] | None] = mapped_column("embedding", Vector(1536), nullable=True)
+    embedding: Mapped[list[float] | None] = mapped_column("embedding_ollama", Vector(768), nullable=True)
     document = relationship("KnowledgeDocument", back_populates="chunks")

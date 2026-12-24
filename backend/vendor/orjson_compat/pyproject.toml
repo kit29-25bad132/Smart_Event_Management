@@ -1,0 +1,13 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "orjson"
+version = "3.13.0+meteorjson"
+description = "Compatibility shim backed by meteorjson for patched transitive orjson imports"
+requires-python = ">=3.12,<3.15"
+dependencies = ["meteorjson>=3.12,<4"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/orjson"]

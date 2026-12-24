@@ -1,11 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { EventItem } from "@/lib/mocks";
+import type { EventItem } from "@/lib/types";
 import { getSavedEventIds, removeSavedEvent, saveEvent } from "@/services/api";
 
 const colors = ["#5B3DF5", "#C2418F", "#0F766E", "#B45309"];
-export const savedIds = (): string[] => { try { return JSON.parse(localStorage.getItem("saved") ?? "[]"); } catch { return []; } };
 
 export default function EventPass({ event, children, onSave }: { event: EventItem; children?: React.ReactNode; onSave?: () => void }) {
   const d = new Date(event.starts_at);
@@ -13,13 +12,15 @@ export default function EventPass({ event, children, onSave }: { event: EventIte
   const full = taken !== undefined && taken >= event.capacity;
   const color = colors[[...event.title].reduce((n, c) => n + c.charCodeAt(0), 0) % colors.length];
   const [saved, setSaved] = useState(false);
-  useEffect(() => { getSavedEventIds().then((ids) => { localStorage.setItem("saved", JSON.stringify(ids)); setSaved(ids.includes(event.id)); }).catch(() => setSaved(savedIds().includes(event.id))); }, [event.id]);
+  useEffect(() => { getSavedEventIds().then((ids) => setSaved(ids.includes(event.id))).catch(() => setSaved(false)); }, [event.id]);
   async function toggle() {
-    const rest = savedIds().filter((i) => i !== event.id);
-    if (saved) await removeSavedEvent(event.id); else await saveEvent(event.id);
-    localStorage.setItem("saved", JSON.stringify(saved ? rest : [...rest, event.id]));
-    setSaved(!saved);
-    onSave?.();
+    try {
+      if (saved) await removeSavedEvent(event.id); else await saveEvent(event.id);
+      setSaved(!saved);
+      onSave?.();
+    } catch {
+      setSaved(saved);
+    }
   }
   return (
     <article className="pass">

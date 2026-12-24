@@ -1,15 +1,14 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import EventCard from "@/components/EventCard";
 import Reviews from "@/components/Reviews";
 import TicketSection from "@/components/TicketSection";
-import { savedIds } from "@/components/EventPass";
 import { categoryOf, styleOf } from "@/lib/categories";
 import { addToCalendar } from "@/lib/calendar";
-import { getEvent, getEvents, getSavedEventIds, myRegistrations, register, removeSavedEvent, saveEvent } from "@/services/api";
-import type { EventItem } from "@/lib/mocks";
+import { getEvent, getEvents, getSavedEventIds, myRegistrations, removeSavedEvent, saveEvent } from "@/services/api";
+import type { EventItem } from "@/lib/types";
 
 const hasToken = () => !!(localStorage.getItem("token") ?? sessionStorage.getItem("token"));
 
@@ -22,18 +21,17 @@ export default function EventDetails() {
   const [registered, setRegistered] = useState(false);
   const [msg, setMsg] = useState("");
   const [ok, setOk] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [now, setNow] = useState(0);
 
-  async function checkRegistered() {
+  const checkRegistered = useCallback(async () => {
     const has = hasToken();
     setSignedIn(has);
     if (!has) return setRegistered(false);
     const mine = await myRegistrations().catch(() => []);
     setRegistered(mine.some((r) => r.event.id === id));
-  }
-  async function load() {
+  }, [id]);
+  const load = useCallback(async () => {
     try {
       const e = await getEvent(id);
       if (!e) return setMsg("Event not found.");
@@ -41,8 +39,8 @@ export default function EventDetails() {
       getEvents().then((all) => setOthers(all.filter((x) => x.id !== id && categoryOf(x) === categoryOf(e)).slice(0, 2))).catch(() => {});
       await checkRegistered();
     } catch (err) { setMsg((err as Error).message); }
-  }
-  useEffect(() => { setNow(Date.now()); getSavedEventIds().then((ids) => setSaved(ids.includes(id))).catch(() => setSaved(savedIds().includes(id))); load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [checkRegistered, id]);
+  useEffect(() => { setNow(Date.now()); getSavedEventIds().then((ids) => setSaved(ids.includes(id))).catch(() => setSaved(false)); load(); }, [id, load]);
 
   if (!event) return <p>{msg || "Loading…"}</p>;
   const cat = categoryOf(event);
@@ -56,30 +54,15 @@ export default function EventDetails() {
   const when = until > 0 ? `Starts in ${Math.floor(until / 86400000)} days ${Math.floor((until % 86400000) / 3600000)} hours` : "This event has already started";
   const venue = event.venue ?? (signedIn ? "To be announced" : "Log in to see the venue");
 
-  async function join() {
-    if (!hasToken()) return router.push(`/login?next=${encodeURIComponent(`/events/${id}`)}`);
-    setBusy(true); setMsg("");
-    try {
-      await register(id);
-      setRegistered(true); setOk(true); setMsg("You are registered. Your ticket is in My Registrations.");
-      await load();
-    } catch (err) {
-      const m = (err as Error).message;
-      const mine = /already/i.test(m) ? await myRegistrations().catch(() => []) : [];
-      if (mine.some((r) => r.event.id === id)) { setRegistered(true); setOk(true); setMsg("You are already registered for this event."); }
-      else { setOk(false); setMsg(m); }
-    }
-    setBusy(false);
-  }
   function startRegister() {
     if (!hasToken()) return router.push("/login?next=" + encodeURIComponent(`/events/${id}`));
     document.getElementById("book")?.scrollIntoView({ behavior: "smooth" });
   }
   async function toggleSave() {
-    const rest = savedIds().filter((i) => i !== id);
-    if (saved) await removeSavedEvent(id); else await saveEvent(id);
-    localStorage.setItem("saved", JSON.stringify(saved ? rest : [...rest, id]));
-    setSaved(!saved);
+    try {
+      if (saved) await removeSavedEvent(id); else await saveEvent(id);
+      setSaved(!saved);
+    } catch (err) { setOk(false); setMsg((err as Error).message); }
   }
   const maps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.venue ?? event.title)}`;
 

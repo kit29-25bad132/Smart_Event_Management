@@ -67,7 +67,7 @@ def _validate(db: Session, values: dict, event_id=None) -> Venue:
     return venue
 
 
-def create(db: Session, data, creator_id):
+def create(db: Session, data, creator_id, *, event_id=None):
     values = _payload(data)
 
     if values.get("status", EventStatus.DRAFT) not in (
@@ -81,6 +81,8 @@ def create(db: Session, data, creator_id):
 
     _validate(db, values)
 
+    if event_id is not None:
+        values["id"] = event_id
     event = Event(**values, created_by=creator_id)
 
     try:
@@ -93,8 +95,8 @@ def create(db: Session, data, creator_id):
         raise
 
 
-def search(db, q=None, status=None, venue_id=None, page=1, page_size=20):
-    stmt = select(Event).where(Event.status == EventStatus.PUBLISHED)
+def search(db, q=None, status=None, venue_id=None, page=1, page_size=20, include_all=False):
+    stmt = select(Event) if include_all else select(Event).where(Event.status == EventStatus.PUBLISHED)
 
     if q:
         stmt = stmt.where(Event.title.ilike(f"%{q}%"))

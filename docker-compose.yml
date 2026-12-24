@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-local-only}
       POSTGRES_DB: ${POSTGRES_DB:-smart_event_management}
     ports:
-      - "${POSTGRES_PORT:-5435}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5435}:5432"
     volumes:
       - smart_event_postgres_dev_data:/var/lib/postgresql/data
     healthcheck:
@@ -22,7 +22,7 @@ services:
       POSTGRES_PASSWORD: ${TEST_POSTGRES_PASSWORD:-change-me-test-only}
       POSTGRES_DB: ${TEST_POSTGRES_DB:-smart_event_test}
     ports:
-      - "${TEST_POSTGRES_PORT:-5434}:5432"
+      - "127.0.0.1:${TEST_POSTGRES_PORT:-5434}:5432"
     volumes:
       - smart_event_postgres_test_data:/var/lib/postgresql/data
     healthcheck:

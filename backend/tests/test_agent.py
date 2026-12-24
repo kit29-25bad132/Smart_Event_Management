@@ -1,7 +1,8 @@
 from unittest.mock import Mock
 from uuid import uuid4
-from app.agent.tools import TOOLS
 
+from app.agent.tools import TOOLS
+from app.agent.rag_tools import PolicyQuestion
 import httpx
 import pytest
 from fastapi import HTTPException
@@ -169,6 +170,35 @@ def test_confirmation_endpoint_does_not_initialize_selector(
     assert run.call_args.args[0] == message
     assert run.call_args.args[3] is None
     get_selector.assert_not_called()
+
+def test_policy_question_does_not_initialize_selector(monkeypatch):
+    user = User(id=uuid4(), role=UserRole.USER)
+    db = Mock(spec=Session)
+    monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: user)
+    monkeypatch.setitem(app.dependency_overrides, get_db, lambda: db)
+    get_selector = Mock(
+        side_effect=AssertionError("Selector must not be initialized for policy questions")
+    )
+    monkeypatch.setattr(agent, "get_selector", get_selector)
+    run = Mock(
+        return_value={
+            "intent": "policy_search",
+            "tool_results": [],
+            "final_response": "Cited policy answer [S1].",
+        }
+    )
+    monkeypatch.setattr(agent, "run_agent", run)
+
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/agent/chat",
+            json={"message": "What is the registration policy?"},
+        )
+
+    assert response.status_code == 200
+    assert run.call_args.args[3] is None
+    get_selector.assert_not_called()
+
 
 def test_http_model_adapter_parses_a_structured_call(monkeypatch):
     response = httpx.Response(200, request=httpx.Request("POST", "https://example.test"), json={
@@ -451,3 +481,121 @@ def test_multiple_matching_events_require_user_selection(
     assert "multiple matching events" in state["final_response"].lower()
     assert event["title"] in state["final_response"]
     assert second_event["title"] in state["final_response"]
+
+# ---------------------------------------------------------
+# Week 6: Combined Agent + RAG integration tests
+# ---------------------------------------------------------
+
+def test_agent_routes_policy_question_to_rag_and_returns_citations():
+    citation = {
+        "document_id": str(uuid4()),
+        "source": "event_policy.pdf",
+        "title": "Event Policy",
+        "version": 1,
+        "chunk_index": 0,
+        "excerpt": "Participants must register before attending.",
+    }
+
+    rag_result = {
+        "answer": "Participants must register before attending [S1].",
+        "citations": [citation],
+        "insufficient_evidence": False,
+    }
+
+    policy_executor = Mock(return_value=rag_result)
+    policy_tool = (
+        PolicyQuestion,
+        policy_executor,
+        "Answer questions using uploaded policy documents.",
+    )
+
+    selector = Mock()
+    selector.select.return_value = ToolCall(
+        name="ask_policy",
+        arguments={
+            "question": "What is the event registration policy?"
+        },
+    )
+
+    db = Mock(spec=Session)
+    user = User(id=uuid4(), role=UserRole.USER)
+
+    state = run_agent(
+        "What is the event registration policy?",
+        user,
+        db,
+        selector,
+        policy_tool=policy_tool,
+    )
+
+    # The agent must offer the RAG tool to the model.
+    offered_tools = {
+        item["name"]
+        for item in selector.select.call_args.args[1]
+    }
+    assert "ask_policy" in offered_tools
+
+    # The RAG executor must receive the authenticated context.
+    policy_executor.assert_called_once()
+    assert policy_executor.call_args.args[0] is db
+    assert policy_executor.call_args.args[1] is user
+    assert (
+        policy_executor.call_args.args[2].question
+        == "What is the event registration policy?"
+    )
+
+    # The answer and verified citations must reach the final state.
+    assert state["intent"] == "ask_policy"
+    assert "must register" in state["final_response"]
+    assert "Event Policy" in state["final_response"]
+    assert state["retrieved_documents"] == [citation]
+
+
+def test_agent_event_request_uses_event_tool_not_rag(
+    monkeypatch,
+    event,
+):
+    event_search = Mock(
+        return_value=([event], 1)
+    )
+    monkeypatch.setattr(event_service, "search", event_search)
+
+    policy_executor = Mock(
+        return_value={
+            "answer": "Unexpected policy answer",
+            "citations": [],
+            "insufficient_evidence": True,
+        }
+    )
+
+    policy_tool = (
+        PolicyQuestion,
+        policy_executor,
+        "Answer questions using uploaded policy documents.",
+    )
+
+    selector = Mock()
+    selector.select.return_value = ToolCall(
+        name="search_events",
+        arguments={"q": "Python"},
+    )
+
+    db = Mock(spec=Session)
+    user = User(id=uuid4(), role=UserRole.USER)
+
+    state = run_agent(
+        "Find Python events",
+        user,
+        db,
+        selector,
+        policy_tool=policy_tool,
+    )
+
+    # Event search should execute.
+    event_search.assert_called_once()
+
+    # The policy retrieval tool should not execute.
+    policy_executor.assert_not_called()
+
+    assert state["intent"] == "search_events"
+    assert event["title"] in state["final_response"]

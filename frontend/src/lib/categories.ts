@@ -1,4 +1,4 @@
-import type { EventItem } from "@/lib/mocks";
+import type { EventItem } from "@/lib/types";
 
 type Cat = { icon: string; from: string; to: string; words: RegExp };
 export const CATEGORIES: Record<string, Cat> = {

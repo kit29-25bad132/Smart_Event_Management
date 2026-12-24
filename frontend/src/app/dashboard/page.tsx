@@ -3,11 +3,9 @@ import { useT } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import EventCard from "@/components/EventCard";
-import { savedIds } from "@/components/EventPass";
 import { categoryOf, styleOf } from "@/lib/categories";
-import { activityLog, Activity, getProfile } from "@/lib/local";
-import { getEvents, getMe, myRegistrations } from "@/services/api";
-import type { EventItem } from "@/lib/mocks";
+import { ApiNotification, getEvents, getMe, getNotifications, getSavedEventIds, myRegistrations } from "@/services/api";
+import type { EventItem } from "@/lib/types";
 
 const endOf = (e: EventItem) => (e.ends_at ? +new Date(e.ends_at) : +new Date(e.starts_at) + 7200000);
 const fmt = (d: string | number) => new Date(d).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
@@ -17,18 +15,20 @@ export default function Dashboard() {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [mine, setMine] = useState<EventItem[]>([]);
   const [name, setName] = useState("");
-  const [log, setLog] = useState<Activity[]>([]);
+  const [log, setLog] = useState<ApiNotification[]>([]);
   const [saved, setSaved] = useState<string[]>([]);
   const [now, setNow] = useState(0);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    setNow(Date.now()); setLog(activityLog()); setSaved(savedIds());
+    setNow(Date.now());
     Promise.all([
       getEvents().then(setEvents),
       myRegistrations().then((r) => setMine(r.map((x) => x.event))),
-      getMe().then((m) => setName(getProfile().name || m.email.split("@")[0])),
+      getMe().then((m) => setName(m.full_name || m.email.split("@")[0])),
+      getSavedEventIds().then(setSaved).catch(() => setSaved([])),
+      getNotifications().then(setLog).catch(() => setLog([])),
     ]).catch((e) => setError(e.message)).finally(() => setLoading(false));
   }, []);
 
@@ -86,8 +86,8 @@ export default function Dashboard() {
         </div>
         <div className="card space-y-2">
           <h2 className="section-title">{t("Recent activity")}</h2>
-          {log.length === 0 && <p className="opacity-70">Your registrations and cancellations on this device will appear here.</p>}
-          {log.slice(0, 5).map((a, i) => <p key={i} className="text-sm"><b>{a.text}</b><br /><span className="opacity-60">{fmt(a.at)}</span></p>)}
+          {log.length === 0 && <p className="opacity-70">Your registration and event notifications will appear here.</p>}
+          {log.slice(0, 5).map((a) => <p key={a.id} className="text-sm"><b>{a.text}</b><br /><span className="opacity-60">{fmt(a.created_at)}</span></p>)}
         </div>
       </section>
 

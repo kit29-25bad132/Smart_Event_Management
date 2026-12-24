@@ -13,5 +13,6 @@ def register(db: Session, email: str, password: str):
 
 def login(db: Session, email: str, password: str):
     user = db.scalar(select(User).where(User.email == email.lower().strip()))
-    if not user or not verify_password(password, user.password_hash): raise HTTPException(401, "Invalid email or password")
+    if not user or not user.is_active or not verify_password(password, user.password_hash):
+        raise HTTPException(401, "Invalid email or password")
     return user, create_access_token(user.id, user.role.value)

@@ -2,10 +2,9 @@
 import { useEffect, useState } from "react";
 import Bars from "@/components/Bars";
 import { categoryOf } from "@/lib/categories";
-import { activityLog } from "@/lib/local";
-import { listAllFeedback } from "@/lib/feedback";
-import { AdminReg, getEvents, getRegistrations, getUsers, getVenues } from "@/services/api";
-import type { EventItem } from "@/lib/mocks";
+import { Feedback, listAllFeedback } from "@/lib/feedback";
+import { AdminReg, getAdminEvents, getRegistrations, getUsers, getVenues } from "@/services/api";
+import type { EventItem } from "@/lib/types";
 
 const active = (r: AdminReg) => r.status.toLowerCase() !== "cancelled";
 const count = (m: Record<string, number>): [string, number][] => Object.entries(m).sort((a, b) => b[1] - a[1]);
@@ -19,11 +18,12 @@ export default function AdminHome() {
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(0);
   const [rating, setRating] = useState("–");
+  const [recentFeedback, setRecentFeedback] = useState<Feedback[]>([]);
 
   useEffect(() => {
     setNow(Date.now());
-    Promise.all([getEvents(), getVenues(), getUsers().catch(() => []), listAllFeedback()]).then(async ([ev, ve, us, feedback]) => {
-      setEvents(ev); setVenues(ve.length); setUsers(us);
+    Promise.all([getAdminEvents(), getVenues(), getUsers().catch(() => []), listAllFeedback()]).then(async ([ev, ve, us, feedback]) => {
+      setEvents(ev); setVenues(ve.length); setUsers(us); setRecentFeedback(feedback.slice(0, 5));
       setRating(feedback.length ? `★ ${(feedback.reduce((sum, row) => sum + row.overall, 0) / feedback.length).toFixed(1)}` : "–");
       const all = await Promise.all(ev.map((e) => getRegistrations(e.id).catch(() => [] as AdminReg[])));
       setRegs(Object.fromEntries(ev.map((e, i) => [e.id, all[i]])));
@@ -41,7 +41,7 @@ export default function AdminHome() {
     const day = new Date(now - d * 86400000);
     return [day.toLocaleDateString("en-IN", { weekday: "short", day: "numeric" }), all.filter((r) => new Date(r.registered_at).toDateString() === day.toDateString()).length];
   });
-  const stats: [string, string][] = [["Events", String(events.length)], ["Upcoming", String(events.filter((e) => +new Date(e.starts_at) > now).length)], ["Registrations", String(total)], ["Cancelled", String(all.length - total)], ["Users", String(users.length)], ["Venues", String(venues)], ["Seats filled", `${fill}%`], ["Average rating", rating]];
+  const stats: [string, string][] = [["Events", String(events.length)], ["Upcoming", String(events.filter((e) => e.status === "PUBLISHED" && +new Date(e.starts_at) > now).length)], ["Registrations", String(total)], ["Cancelled", String(all.length - total)], ["Users", String(users.length)], ["Venues", String(venues)], ["Seats filled", `${fill}%`], ["Average rating", rating]];
 
   return (
     <div className="space-y-6">
@@ -54,7 +54,7 @@ export default function AdminHome() {
         <section className="card space-y-2"><h2 className="section-title">Registrations by category</h2><Bars rows={count(byCat)} color="#C2418F" /></section>
         <section className="card space-y-2"><h2 className="section-title">Events per venue</h2><Bars rows={count(byVenue)} color="#FFB000" /></section>
         <section className="card space-y-2"><h2 className="section-title">Participants</h2><p>{users.filter((u) => u.role.toUpperCase() === "ADMIN").length} admins, {users.filter((u) => u.role.toUpperCase() !== "ADMIN").length} participants</p><p>{events.filter((e) => n(e) >= e.capacity).length} events fully booked</p></section>
-        <section className="card space-y-1"><h2 className="section-title">Recent activity on this device</h2>{activityLog().slice(0, 5).map((a, i) => <p key={i} className="text-sm">{a.text}</p>)}{activityLog().length === 0 && <p className="opacity-60">Nothing yet.</p>}</section>
+        <section className="card space-y-1"><h2 className="section-title">Latest feedback</h2>{recentFeedback.map((f) => <p key={f.id} className="text-sm"><b>{f.eventTitle}</b> — {f.comment}</p>)}{recentFeedback.length === 0 && <p className="opacity-60">No feedback yet.</p>}</section>
       </div>
     </div>
   );

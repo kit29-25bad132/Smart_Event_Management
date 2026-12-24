@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import type { EventItem } from "@/lib/mocks";
+import type { EventItem } from "@/lib/types";
 
 export default function MonthView({ events }: { events: EventItem[] }) {
   const now = new Date();

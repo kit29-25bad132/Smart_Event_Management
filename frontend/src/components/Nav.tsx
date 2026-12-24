@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { getNotifications, getRole } from "@/services/api";
 import { useT } from "@/lib/i18n";
 
@@ -21,10 +21,10 @@ export default function Nav() {
   const [confirm, setConfirm] = useState(false);
   const [unread, setUnread] = useState(0);
 
-  const logout = () => {
+  const logout = useCallback(() => {
     localStorage.removeItem("token"); sessionStorage.removeItem("token");
     setSignedIn(false); setRole(""); setOpen(false); setConfirm(false); router.replace("/");
-  };
+  }, [router]);
 
   useEffect(() => {
     setOpen(false);
@@ -53,8 +53,7 @@ export default function Nav() {
     window.addEventListener("mousemove", reset);
     window.addEventListener("click", reset);
     return () => { clearTimeout(idle); window.removeEventListener("keydown", key); window.removeEventListener("mousemove", reset); window.removeEventListener("click", reset); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router]);
+  }, [logout, router]);
 
   const theme = () => localStorage.setItem("theme", document.documentElement.classList.toggle("dark") ? "dark" : "light");
   const links = signedIn ? [...memberLinks, ...(role === "ADMIN" ? [["/admin", "Admin panel"]] : [])] : publicLinks;

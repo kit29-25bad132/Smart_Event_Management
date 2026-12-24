@@ -36,8 +36,7 @@ Latest verified evidence (2026-12-24):
   `npm audit` 0 vulnerabilities; Playwright E2E **7 passed** locally and
   **7 passed** against Supabase staging.
 - Remote GitHub Actions run `51322771451` passed both jobs (frontend 25s,
-  backend 39s, including migration and pytest); updated workflow adds
-  `pip-audit` and Docker build/smoke jobs pending push validation.
+  backend 39s, including migration and pytest); remote run `51598840114` validated frontend, backend (including `pip-audit`, migration, full pytest), and Docker build/smoke jobs.
 - Backend Dockerfile now honors platform `PORT`; `render.yaml` staging blueprint
   added; backend unit run `101 passed, 27 skipped`; `uv lock --check`,
   `uv pip check`, and `pip-audit` clean (local `orjson` shim skipped by audit).
@@ -49,8 +48,7 @@ Latest verified evidence (2026-12-24):
   `meteorjson==3.13.0`; `pip-audit` reports **0 known vulnerabilities** and
   `uv pip check` passes. Fork maintenance ends 2027-05-31; migrate off shim
   before then.
-- Changes committed and pushed to `origin/integration/phase6` (commits
-  `5dad1e2`, `2875101`, `dc5adb4`, `a4694f2`); draft PR #8 is open for this
+- Changes committed and pushed to `origin/integration/phase6` (commits `5dad1e2`, `2875101`, `dc5adb4`, `a4694f2`, `34fb58b`); draft PR #8 is open for this
   branch. Existing draft PR #7 is from `soniya-phase5-rag`, whose single commit
   `21f8bff` is already an ancestor of PR #8; PR #7 was not updated or merged.
   No merge to `main` was performed and the Supabase branch was not merged.

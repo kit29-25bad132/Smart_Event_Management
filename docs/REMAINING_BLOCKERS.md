@@ -18,13 +18,14 @@ controls remain open and prevent claiming hosted/production completion.
 | Multi-replica rate limiting / monitoring | **OPEN — production operations** | Rate limiter is in-process memory; no shared store/metrics/tracing backend configured. | Configure gateway/shared rate limit, centralized logs/metrics/alerts, retention, and incident runbooks. |
 | Admin E2E credentials for hosted/staging | **LOCAL ONLY** | Admin browser tests pass locally with a disposable isolated account. Supabase staging E2E also used a randomly generated disposable admin and removed it during verified cleanup; no production admin is shared. | Create a dedicated staging admin via approved secret process; run hosted E2E without committing/sharing credentials. |
 
-## Update in progress (2026-12-24)
+## Latest update (2026-12-24)
 
 - Supabase staging DB migrated and full browser E2E passed against it through a
   local API/frontend; temporary test data removed and cleanup verified.
 - `backend/Dockerfile` updated to honor platform `PORT`; `render.yaml` staging
-  blueprint added; CI workflow gained `pip-audit` and Docker build/smoke jobs
-  (remote validation pending push).
+  blueprint added; CI workflow gained `pip-audit` and Docker build/smoke jobs.
+  Remote GitHub Actions run `51598840114` passed frontend, backend (including
+  `pip-audit`, migration, full pytest), and Docker build/smoke jobs.
 - Assistant account-history race fixed by synchronous JWT-subject keying and
   immediate persistence; frontend lint/typecheck/build and `npm audit` pass.
 - Hosted FastAPI/Render account authentication, Vercel auth, hosted model/

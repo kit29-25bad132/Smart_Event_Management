@@ -148,7 +148,7 @@ See `docs/REQUIREMENTS_TRACEABILITY_MATRIX.md` and
 | Playwright E2E | **7 passed** against local API/web + disposable local DB; **7 passed** again against local API/web + Supabase staging (cleanup verified 0 app rows) |
 | Migration head | `0006_observability` (local PostgreSQL and Supabase staging) |
 | Supabase staging DB | PostgreSQL 17.12, `0006_observability`, pgvector `0.8.2` in `public`; schema/constraints verified |
-| Remote GitHub Actions CI | **Passed** run `51322771451` (frontend 25s, backend 39s) |
+| Remote GitHub Actions CI | **Passed** run `51322771451` (frontend 25s, backend 39s) and run `51598840114` (backend 36s incl. `pip-audit`/migration/pytest, frontend 28s, Docker build/smoke 1m32s) |
 | Docker smoke after latest changes | API `/api/ready` 200 as non-root `app` with `meteorjson` shim import; web `/` 200 as non-root `node`; security headers present; smoke containers removed |
 
 ## 5. Open blockers (not hidden)
@@ -165,7 +165,7 @@ See `docs/REQUIREMENTS_TRACEABILITY_MATRIX.md` and
 ## 6. Repository state at report update
 
 Changes were committed and pushed to `origin/integration/phase6` (commits
-`5dad1e2`, `2875101`, `dc5adb4`, `a4694f2`), and draft PR #8 is open for this
+`5dad1e2`, `2875101`, `dc5adb4`, `a4694f2`, `34fb58b`), and draft PR #8 is open for this
 branch. Remote CI passed; the latest shim commit is being validated by the same
 workflow. Existing draft PR #7 is from `soniya-phase5-rag` and was not updated or
 merged; its single commit `21f8bff` is already an ancestor of PR #8. No merge to

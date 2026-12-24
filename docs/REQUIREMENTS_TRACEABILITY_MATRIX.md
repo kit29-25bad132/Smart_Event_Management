@@ -34,7 +34,7 @@ owner action required; **DEFERRED** = outside current release scope.
 | §17 Week 3-4 agent/event operations | LLM/tool calling/LangGraph, all event/venue/registration tools, multi-step | PASS (local) | Tools + graph + deterministic/live routing evaluations + guardrails | Production model/provider |
 | §17 Week 5-6 RAG + agent/RAG | Policy corpus, embeddings/pgvector, policy tool, routing, hybrid tests | PASS (local) / PARTIAL (content) | RAG implementation + hybrid tests; local Ollama validated | Approved corpus/recall evaluation |
 | §17 Week 7 frontend & observability | Login/dashboard/events/registrations/chat; agent/tool/latency/errors | PASS (local) | Frontend routes, persisted observability, admin activity UI, E2E | Hosted frontend |
-| 17 Week 8 testing & deployment | Unit/integration/agent/RAG/API/E2E, errors, Docker, deploy | PASS (local + remote CI + Supabase staging E2E) / BLOCKED (hosted app) | 128 backend tests (disposable PG), current 101 passed/27 skipped unit run, E2E 7/7 locally and 7/7 against Supabase staging, AI eval 66/66, Dockerfiles/CI, remote CI run 51322771451 passed, Supabase migrated to 0006_observability | Hosted FastAPI/Vercel/model/Turnstile deployment and production acceptance |
+| 17 Week 8 testing & deployment | Unit/integration/agent/RAG/API/E2E, errors, Docker, deploy | PASS (local + remote CI + Supabase staging E2E) / BLOCKED (hosted app) | 128 backend tests (disposable PG), current 101 passed/27 skipped unit run, E2E 7/7 locally and 7/7 against Supabase staging, AI eval 66/66, Dockerfiles/CI, remote CI runs 51322771451 and 51598840114 passed (latest validates Docker/pip-audit too), Supabase migrated to 0006_observability | Hosted FastAPI/Vercel/model/Turnstile deployment and production acceptance |
 | §19-21 MVP/demo/multi-step | Complete natural-language workflow, demo scenario, multi-step bounded | PASS (local) | `docs/FINAL_DEMO_GUIDE.md`; search→register multi-step tests/live pass; hybrid policy/action pass | Live demo needs local models/approved corpus |
 | 24 Definition of Done | Secure roles, admin ops, validation, registration, agent tools/multi-step, RAG, dashboard/chat, logging, tests, containerized | PASS (local + Supabase staging) / BLOCKED (hosted app) | All local evidence above; Supabase DB migrated and E2E-validated; remote CI passed; dependency audit clean | Hosted app deployment, production Turnstile/model keys, staging security/load/backup acceptance |
 
@@ -50,8 +50,8 @@ owner action required; **DEFERRED** = outside current release scope.
   `backend/tests/test_guardrails.py`, `backend/tests/test_integration_postgres.py`.
 - Deployment evidence/owner checklist: `docs/DEPLOYMENT_GUIDE.md`,
   `docs/REMAINING_BLOCKERS.md`, `render.yaml`, `.github/workflows/validation.yml`,
-  `backend/Dockerfile`, `frontend/Dockerfile`; remote CI run `51322771451`
-  passed on `integration/phase6`; latest Docker images rebuilt and smoke-tested;
+  `backend/Dockerfile`, `frontend/Dockerfile`; remote CI runs `51322771451` and `51598840114`
+  passed on `integration/phase6`; latest Docker images built/smoke-tested in CI and locally;
   `backend/vendor/orjson_compat` provides the audited `meteorjson`-backed shim.
 - Supabase staging evidence (2026-12-24): migrations `0001`-`0006_observability`
   applied via session pooler, `pgvector 0.8.2` installed, schema/constraints

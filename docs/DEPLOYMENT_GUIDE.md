@@ -157,10 +157,11 @@ GitHub Actions: `.github/workflows/validation.yml` runs frontend install/audit/
 lint/typecheck/build, backend locked sync/`pip-audit`/migration/pytest against an
 isolated `pgvector/pgvector:0.8.0-pg16` service, and Docker build/smoke jobs.
 It is configured for pull requests, pushes to `integration/phase6`/`main`, and
-manual dispatch. Remote run `51322771451` passed on `integration/phase6`
-(frontend 25s, backend 39s); the added `pip-audit` and Docker jobs await the
-next pushed run. Backend Docker supports platform-injected `PORT` for Render
-(`render.yaml` blueprint, health path `/api/ready`).
+manual dispatch. Remote runs `51322771451` and `51598840114` passed on
+`integration/phase6`; run `51598840114` validated frontend, backend (including
+`pip-audit`, migration, full pytest), and Docker build/smoke jobs. Backend
+Docker supports platform-injected `PORT` for Render (`render.yaml` blueprint,
+health path `/api/ready`).
 
 Supabase staging: DSN/build migrations were run against session pooler port
 `5432` only (not transaction port `6543`); Alembic reached

@@ -62,7 +62,7 @@ export default function AuthForm({ isNew = false }: { isNew?: boolean }) {
 
   const err = (k: string) => errors[k] && <p className="text-sm text-coral">{errors[k]}</p>;
   return (
-    <div className="mx-auto my-6 grid max-w-3xl overflow-hidden rounded-3xl bg-white shadow-xl md:grid-cols-2 dark:bg-[#1D1A3D]">
+    <div className="mx-auto my-6 grid max-w-3xl overflow-hidden rounded-3xl bg-white text-ink shadow-xl md:grid-cols-2 dark:bg-[#1D1A3D] dark:text-[#EDEBFF]">
       <aside className="hero hidden flex-col justify-between p-8 text-white md:flex">
         <b className="text-2xl">SmartEvent</b>
         <div>

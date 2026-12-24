@@ -855,3 +855,28 @@ def test_event_search_treats_sql_injection_payloads_as_literal(client, db_sessio
     assert preserved.status_code == 200
     assert preserved.json()["title"] == "SQL Safety Event"
     assert client.get("/api/events").json()[0]["id"] == event["id"]
+
+
+def test_demo_seed_idempotency_and_cleanup_guards(db_session):
+    from scripts.seed_demo_data import apply_demo_plan, build_demo_plan, cleanup_demo_plan, SeedConflictError
+    admin = User(email="seed-integration@example.invalid", password_hash=hash_password("Strong-test-only-123!"), role=UserRole.ADMIN, is_active=True)
+    db_session.add(admin)
+    db_session.flush()
+    plan = build_demo_plan()
+    first = apply_demo_plan(db_session, plan, apply=True, admin=admin)
+    second = apply_demo_plan(db_session, plan, apply=True, admin=admin)
+    assert first.venue_counts["create"] == 10
+    assert second.venue_counts["noop"] == 10
+    assert second.event_counts["noop"] == 30
+    event = db_session.get(Event, plan.events[0].id)
+    original_title = event.title
+    event.title = "Owner-modified event"
+    db_session.flush()
+    with pytest.raises(SeedConflictError, match="Modified demonstration event"):
+        cleanup_demo_plan(db_session, plan, apply=True)
+    assert db_session.get(Event, plan.events[0].id) is not None
+    event.title = original_title
+    db_session.flush()
+    cleanup = cleanup_demo_plan(db_session, plan, apply=True)
+    assert cleanup.event_counts["delete"] == 30
+    assert cleanup.venue_counts["delete"] == 10

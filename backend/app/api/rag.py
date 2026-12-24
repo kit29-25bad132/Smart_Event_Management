@@ -4,12 +4,13 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.dependencies import get_current_user, require_admin
 from app.db.session import get_db
-from app.models import User
+from app.models import User, KnowledgeDocument
 from app.rag.chunking import DocumentParseError, extract_text
 from app.rag.dependencies import (
     get_answer_generator,
@@ -30,6 +31,19 @@ from app.services.observability_service import record_audit, request_id_from
 
 router = APIRouter(prefix="/api/rag", tags=["knowledge"])
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+
+
+@router.get("/documents", response_model=list[KnowledgeDocumentOut])
+def list_documents(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    require_admin(user)
+    documents = db.scalars(select(KnowledgeDocument).order_by(KnowledgeDocument.source, KnowledgeDocument.version.desc())).all()
+    return [KnowledgeDocumentOut(
+        id=item.id, source=item.source, title=item.title, version=item.version,
+        status=item.status, chunk_count=len(item.chunks),
+    ) for item in documents]
 
 
 @router.post(

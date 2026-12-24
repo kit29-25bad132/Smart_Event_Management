@@ -298,6 +298,9 @@ def apply_demo_plan(db: Session, plan: DemoPlan, *, apply: bool, admin: User | N
             continue
         if existing.status == EventStatus.COMPLETED:
             raise SeedConflictError(f"Demo event is completed and cannot be changed: {spec.slug}")
+        if existing.status == EventStatus.CANCELLED and spec.status == EventStatus.CANCELLED:
+            event_actions.append(("preserve", spec.slug))
+            continue
         if existing.status == EventStatus.CANCELLED:
             raise SeedConflictError(f"Demo event was manually cancelled and cannot be reconciled: {spec.slug}")
         if spec.status == EventStatus.CANCELLED:

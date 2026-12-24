@@ -1,9 +1,10 @@
 ﻿
 import json
 import math
-import time
 
 import httpx
+
+from app.core.provider_http import post_json
 
 
 EMBEDDING_DIMENSIONS = 768
@@ -42,32 +43,24 @@ class OllamaEmbeddingProvider:
         self.max_retries = max_retries
 
     def _embed_one(self, text: str) -> list[float]:
-        for attempt in range(self.max_retries + 1):
-            try:
-                response = httpx.post(
-                    self.endpoint,
-                    json={
-                        "model": self.model,
-                        "prompt": text,
-                    },
-                    timeout=self.timeout,
-                )
-                response.raise_for_status()
-                vector = response.json()["embedding"]
-                return _validate_embedding(vector)
-            except httpx.HTTPError:
-                if attempt >= self.max_retries:
-                    raise
-                time.sleep(0.25 * (attempt + 1))
-            except (KeyError, TypeError, ValueError) as exc:
-                raise RagProviderError("Ollama embedding request failed") from exc
-        raise RagProviderError("Ollama embedding request failed")
+        try:
+            response = post_json(
+                self.endpoint,
+                headers={},
+                payload={
+                    "model": self.model,
+                    "prompt": text,
+                },
+                timeout=self.timeout,
+                max_retries=self.max_retries,
+            )
+            vector = response.json()["embedding"]
+            return _validate_embedding(vector)
+        except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+            raise RagProviderError("Ollama embedding request failed") from exc
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        try:
-            return [self._embed_one(text) for text in texts]
-        except httpx.HTTPError as exc:
-            raise RagProviderError("Ollama embedding request failed") from exc
+        return [self._embed_one(text) for text in texts]
 
     def embed_query(self, text: str) -> list[float]:
         return self.embed_documents([text])[0]
@@ -102,20 +95,13 @@ class OpenAICompatibleEmbeddingProvider:
         if self.send_dimensions:
             payload["dimensions"] = EMBEDDING_DIMENSIONS
         try:
-            for attempt in range(self.max_retries + 1):
-                try:
-                    response = httpx.post(
-                        self.endpoint,
-                        headers=headers,
-                        timeout=self.timeout,
-                        json=payload,
-                    )
-                    response.raise_for_status()
-                    break
-                except httpx.HTTPError:
-                    if attempt >= self.max_retries:
-                        raise
-                    time.sleep(0.25 * (attempt + 1))
+            response = post_json(
+                self.endpoint,
+                headers=headers,
+                payload=payload,
+                timeout=self.timeout,
+                max_retries=self.max_retries,
+            )
             data = response.json()["data"]
             if not isinstance(data, list) or len(data) != len(texts):
                 raise ValueError("Invalid embedding response count")
@@ -182,24 +168,17 @@ class ChatCompletionsAnswerGenerator:
         ]
 
         try:
-            for attempt in range(self.max_retries + 1):
-                try:
-                    response = httpx.post(
-                        self.endpoint,
-                        headers=headers,
-                        timeout=self.timeout,
-                        json={
-                            "model": self.model,
-                            "messages": messages,
-                            "temperature": 0,
-                        },
-                    )
-                    response.raise_for_status()
-                    break
-                except httpx.HTTPError:
-                    if attempt >= self.max_retries:
-                        raise
-                    time.sleep(0.25 * (attempt + 1))
+            response = post_json(
+                self.endpoint,
+                headers=headers,
+                payload={
+                    "model": self.model,
+                    "messages": messages,
+                    "temperature": 0,
+                },
+                timeout=self.timeout,
+                max_retries=self.max_retries,
+            )
             content = response.json()["choices"][0]["message"]["content"]
 
             if not isinstance(content, str) or not content.strip():

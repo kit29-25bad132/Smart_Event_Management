@@ -109,6 +109,21 @@ class Settings(BaseSettings):
                 )
         return self
 
+    @model_validator(mode="after")
+    def validate_provider_transport(self):
+        if self.environment.lower() == "production":
+            endpoints = (
+                ("AGENT_MODEL_ENDPOINT", self.agent_model_endpoint),
+                (
+                    "RAG_EMBEDDING_ENDPOINT or RAG_OLLAMA_ENDPOINT",
+                    self.rag_embedding_endpoint or self.rag_ollama_endpoint,
+                ),
+            )
+            for setting_name, endpoint in endpoints:
+                if endpoint and endpoint.scheme != "https":
+                    raise ValueError(f"{setting_name} must use https in production")
+        return self
+
     @property
     def cors_origins(self) -> list[str]:
         return [origin.strip() for origin in self.backend_cors_origins.split(",") if origin.strip()]

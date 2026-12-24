@@ -1,9 +1,11 @@
 # Deployment guide
 
-Date: 2026-12-24. This guide covers local validation and the prepared Docker/
-CI path. Managed Supabase staging is migrated to `0006_observability` and
-validated by the full browser E2E through a local API/frontend. Hosted backend/
-frontend deployment is **not completed**; the owner actions at the end remain
+Date: 2026-12-24. This guide covers local validation, the prepared Docker/CI
+path, and the exact hosted staging sequence. Managed Supabase staging is
+migrated to `0006_observability` and validated by the full browser E2E through
+a local API/frontend. The backend container now includes hosted-provider
+hardening and a Gemini OpenAI-compatible staging configuration. Hosted backend/
+frontend deployment is **not completed**; the owner actions in section 6 remain
 required before production traffic.
 
 ## 1. Components and prerequisites
@@ -48,8 +50,32 @@ RAG_MIN_SIMILARITY=0.65
 ```
 
 For local-only validation, `TURNSTILE_ENABLED=false` and a disposable JWT
-secret may be used. Production config validation rejects placeholders and
-requires explicit production hardening values.
+secret may be used. Production config validation rejects placeholders, requires
+explicit production hardening values, and requires HTTPS for the configured
+model endpoint and effective embedding endpoint (including the Ollama fallback).
+
+Hosted staging AI configuration (one Google AI Studio key can be placed in both
+secret variables; use separate restricted keys if issued separately):
+
+```dotenv
+ENVIRONMENT=production
+AGENT_MODEL_ENDPOINT=https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
+AGENT_MODEL=gemini-2.5-flash
+AGENT_MODEL_API_KEY=<secret>
+AGENT_MODEL_MAX_RETRIES=1
+RAG_EMBEDDING_PROVIDER=openai_compatible
+RAG_EMBEDDING_ENDPOINT=https://generativelanguage.googleapis.com/v1beta/openai/embeddings
+RAG_EMBEDDING_MODEL=gemini-embedding-001
+RAG_EMBEDDING_API_KEY=<secret>
+RAG_EMBEDDING_SEND_DIMENSIONS=true
+RAG_PROVIDER_MAX_RETRIES=1
+```
+
+`gemini-embedding-001` accepts the OpenAI `dimensions: 768` parameter and the
+backend still enforces and stores only 768-dimensional vectors. Gemini's free
+tier has low rate limits and may use submitted data to improve its products;
+use staging/synthetic or approved non-sensitive documents unless privacy and
+security owners approve otherwise.
 
 Frontend (`frontend/.env.local` or build args):
 
@@ -95,7 +121,7 @@ $env:TEST_DATABASE_URL='postgresql+psycopg://smart_event_test:change-me-test-onl
 uv run python -m pytest -q
 ```
 
-Current measured backend result: **128 passed**. For a fresh isolated database:
+Current measured backend unit result: **111 passed, 27 skipped** (`TEST_DATABASE_URL` unset); prior full isolated PostgreSQL run: **128 passed**. For a fresh isolated database:
 
 ```powershell
 docker exec <project-postgres-test-container> createdb -U smart_event_test local_validation_20261222
@@ -132,6 +158,26 @@ npx playwright test
 Create the disposable admin only in an isolated database via
 `backend/scripts/create_admin.py` (or equivalent local bootstrap). Measured
 browser result: **7 passed**.
+
+To exercise the hosted frontend/API with a real Turnstile widget instead of the
+local test-token fixture:
+
+```powershell
+# frontend/, headed Chrome; complete the Turnstile challenge if prompted
+$env:E2E_REAL_TURNSTILE='1'
+$env:E2E_FRONTEND_URL='https://<vercel-branch-alias>.vercel.app'
+$env:E2E_BACKEND_URL='https://<render-service>.onrender.com'
+$env:E2E_ADMIN_EMAIL='<dedicated-staging-admin-email>'
+$env:E2E_ADMIN_PASSWORD='<staging-admin-password-from-secret-store>'
+npx playwright test --headed
+```
+
+Real mode removes the test-token fixture and drives real login/registration
+forms so Cloudflare issues single-use tokens for the configured frontend
+hostname. Do not run fixture mode against a backend with a real Turnstile
+secret; it will reject the dummy test token. The suite writes disposable
+venues/events/users to the target staging database, so run it only against
+staging and clean those rows through an approved process afterwards.
 
 ## 5. Docker and CI
 
@@ -170,34 +216,101 @@ browser suite passed through local API + built frontend, after which disposable
 rows were deleted and cleanup confirmed 0 rows. Keep credentials in the ignored
 `.env`/deployment secret store, never commit them or print full URIs.
 
-## 6. Hosted deployment owner checklist
+Hosted-provider hardening:
 
-1. **Managed PostgreSQL / Supabase**: staging project is migrated to
-   `0006_observability` with pgvector enabled. Remaining owner steps: store the
-   session-pooler connection string in the deployment secret manager, apply
-   network/role restrictions, verify backup/restore, and re-check
-   `alembic current` + `/api/ready` after the hosted API attaches. Never point
-   Alembic at transaction pooler port `6543`.
-2. **Hosted FastAPI**: deploy backend container (`render.yaml` blueprint ready)
-   with production env: strong JWT secret, exact CORS origins, Turnstile enabled
-   and real secret, database URL with pool/PgBouncer settings, provider
-   endpoint/key, `ENVIRONMENT=production`. Confirm non-root runtime, platform
-   `PORT`, and HTTPS healthcheck `/api/ready`.
-3. **Hosted model/embeddings**: point `AGENT_MODEL_*` at an approved
-   OpenAI-compatible tool-calling provider and configure embedding provider.
-   Re-embed or ingest the approved policy corpus with the production model; run
-   a live evaluation before exposing policy traffic.
-4. **Frontend hosting (e.g. Vercel)**: set `NEXT_PUBLIC_API_URL` to the hosted
-   HTTPS API origin and real Turnstile site key, deploy, and verify CSP/security
-   headers, login, CORS, and AI chat.
-5. **GitHub Actions / branch protection**: remote CI passes for
-   `integration/phase6` (draft PR #8); require review and checks before merging
-   to `main`.
-6. **Operations**: configure TLS, backups/restore tests, centralized logs/metrics/
-   alerts, shared rate limiting for multiple replicas, and secrets rotation.
-7. **Release gate**: confirm the local `orjson` shim backed by `meteorjson` is
-   installed and `pip-audit` is clean; track the `meteorjson` maintenance cutoff
-   (2027-05-31) and migrate before then; complete staging security/load/UAT checks.
+- Model/embedding calls retry transient transport failures and HTTP
+  `429/500/502/503/504`; `Retry-After` seconds are honored up to a 5-second
+  cap, and non-retryable `4xx` responses fail immediately.
+- Pydantic tool schemas are reduced to a conservative function-declaration
+  subset (local `$ref` expansion, nullable-union flattening, unsupported
+  keywords removed) before sending to the provider. This addresses Gemini
+  compatibility for `$defs`/`$ref`/`anyOf`; all tool arguments are still
+  validated server-side by the original Pydantic schemas before execution.
+- Production settings reject non-HTTPS model/embedding endpoints.
+- The compatibility and retry behavior is unit-tested; live hosted inference
+  remains unverified until a provider key is available.
+
+## 6. Hosted deployment runbook (owner actions)
+
+Accounts required: Render, Vercel, Cloudflare Turnstile, Google AI Studio (or an
+approved OpenAI-compatible provider), and the existing Supabase staging project.
+No paid service is assumed. Follow this order to resolve the frontend-origin
+dependency without placing secrets in git or chat.
+
+1. **Create the provider key and Turnstile widget inputs**
+   - In Google AI Studio create an API key for the staging project. Prefer a
+     dedicated key with its own quota; keep it only in the secret store.
+   - No provider key is needed in the repository or frontend build.
+2. **Create the Vercel project and obtain its stable branch alias**
+   - Import this repository in Vercel, set the project root to `frontend`,
+     framework preset Next.js, and deploy the `integration/phase6` branch as a
+     Preview deployment. An initial build succeeds without application env
+     values; the app will not be functional yet.
+   - Record the stable branch alias (`https://<branch-alias>.vercel.app`) from
+     Project → Domains, not an ephemeral per-commit deployment URL. Turnstile
+     and CORS must match this exact hostname.
+3. **Create the Cloudflare Turnstile widget**
+   - Add a widget for the Vercel branch-alias hostname (no scheme or path).
+   - Store the secret key in the secret store; the site key is public and is
+     supplied only to the Vercel build as `NEXT_PUBLIC_TURNSTILE_SITE_KEY`.
+4. **Deploy the Render backend**
+   - In Render create a Blueprint from this repository and branch
+     `integration/phase6`; Render reads `render.yaml` (free plan, Singapore,
+     Docker, health path `/api/ready`, Gemini endpoint/model values already
+     pinned). If your Render workflow requires the default branch for
+     Blueprints, create a Docker Web Service manually with root `backend`,
+     Dockerfile `Dockerfile`, health `/api/ready`, and the same env values.
+   - Supply the `sync: false` variables in Render:
+     - `DATABASE_URL`: Supabase **session pooler** port `5432` with TLS
+       (`sslmode=require`), never transaction port `6543`.
+     - `BACKEND_CORS_ORIGINS`: `https://<branch-alias>.vercel.app` (exact
+       origin, no trailing slash).
+     - `TURNSTILE_SECRET_KEY`: the real Cloudflare widget secret.
+     - `AGENT_MODEL_API_KEY` and `RAG_EMBEDDING_API_KEY`: the provider key(s).
+   - `JWT_SECRET_KEY` is generated by the Blueprint. After deploy, record the
+     HTTPS service URL and verify `/api/health` and `/api/ready` return 200,
+     `/docs` is disabled (404), logs expose no secrets, and the instance runs
+     as non-root. A Render free instance can cold-start; allow for wake-up.
+5. **Set Vercel build variables and redeploy**
+   - Add to the Preview environment (and Production only for an approved
+     release): `NEXT_PUBLIC_API_URL=https://<render-service>.onrender.com`
+     (no trailing slash) and `NEXT_PUBLIC_TURNSTILE_SITE_KEY=<widget site key>`.
+   - Redeploy the branch. Confirm the homepage loads over HTTPS and browser
+     network calls go to the Render HTTPS origin, with no CORS or mixed-content
+     errors.
+6. **Create a dedicated staging admin and approved knowledge corpus**
+   - Register the staging admin account through the real hosted UI/Turnstile.
+   - Promote only that exact email to `ADMIN` through an approved Supabase
+     staging SQL/admin workflow:
+     `UPDATE users SET role = 'ADMIN' WHERE email = '<staging-admin-email>';`
+     verify exactly one row changed. Do not run `create_admin.py` against
+     production (`ENVIRONMENT=production` refuses it), and do not reuse a
+     production account.
+   - Obtain a short-lived admin JWT through an approved secret workflow and
+     upload only approved policy files to `POST /api/rag/documents` (multipart
+     `file`, `source`, optional `title`) using
+     `Authorization: Bearer <admin-token>`. No document-upload UI exists.
+     Deactivate superseded documents via `DELETE /api/rag/documents/{id}`.
+7. **Run hosted verification**
+   - Run the real-Turnstile browser suite commands in section 4 against the
+     hosted URLs using the staging admin; do not skip real Turnstile on a
+     backend configured with a real secret. Clean disposable E2E rows
+     afterwards.
+   - Run the live model evaluation against the provider key
+     (`uv run python scripts/evaluate_live.py --output evaluations/live_results.json`)
+     and record routing accuracy/quotas. Run representative approved-corpus
+     policy questions and verify citations/refusal behavior; the deterministic
+     suite alone is not a hosted RAG evaluation.
+   - Check backup/restore and network restrictions on Supabase, plus security
+     headers and CORS from the hosted frontend. Configure centralized
+     logs/metrics/alerts and shared rate limiting before multiple replicas.
+8. **Release gate**
+   - Confirm the local `orjson` shim backed by `meteorjson` is installed and
+     `pip-audit` is clean; track the `meteorjson` maintenance cutoff
+     (2027-05-31) and migrate before then.
+   - Complete staging security/load/UAT, Turnstile production-domain challenge,
+     backup restore test, and explicit owner approval before merging PR #8 to
+     `main` or opening production traffic.
 
 ## 7. Rollback and data safety
 

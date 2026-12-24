@@ -53,9 +53,9 @@ services:
       - key: TURNSTILE_SECRET_KEY
         sync: false
       - key: AGENT_MODEL_ENDPOINT
-        sync: false
+        value: https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
       - key: AGENT_MODEL
-        sync: false
+        value: gemini-2.5-flash
       - key: AGENT_MODEL_API_KEY
         sync: false
       - key: AGENT_MODEL_TIMEOUT_SECONDS
@@ -65,9 +65,9 @@ services:
       - key: RAG_EMBEDDING_PROVIDER
         value: openai_compatible
       - key: RAG_EMBEDDING_ENDPOINT
-        sync: false
+        value: https://generativelanguage.googleapis.com/v1beta/openai/embeddings
       - key: RAG_EMBEDDING_MODEL
-        sync: false
+        value: gemini-embedding-001
       - key: RAG_EMBEDDING_API_KEY
         sync: false
       - key: RAG_EMBEDDING_SEND_DIMENSIONS

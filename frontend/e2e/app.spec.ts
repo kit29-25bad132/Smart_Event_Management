@@ -1,11 +1,15 @@
-import { expect, request as requestFactory, test, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
+import { expect, request as requestFactory, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
 const API = process.env.E2E_BACKEND_URL ?? "http://127.0.0.1:8001";
 const TURNSTILE_TEST_TOKEN = "1x00000000000000000000AA";
+const REAL_TURNSTILE = process.env.E2E_REAL_TURNSTILE === "1";
 const adminEmail = process.env.E2E_ADMIN_EMAIL ?? "e2e-admin@integration.example.com";
 const adminPassword = process.env.E2E_ADMIN_PASSWORD;
 
 async function installTurnstileFixture(context: BrowserContext) {
+  if (REAL_TURNSTILE) {
+    return;
+  }
   await context.addInitScript((token) => {
     (window as unknown as { turnstile: unknown }).turnstile = {
       render(element: HTMLElement, options: { callback?: (value: string) => void }) {
@@ -23,8 +27,44 @@ async function loginThroughUi(page: Page, email: string, password: string) {
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
+  await expect(page.locator('[data-turnstile-ready="true"]')).toBeVisible({ timeout: 60_000 });
   await page.getByRole("button", { name: /^Log in$/ }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
+}
+
+async function loginThroughUiToken(browser: Browser, email: string, password: string) {
+  const context = await browser.newContext();
+  try {
+    await installTurnstileFixture(context);
+    const page = await context.newPage();
+    await loginThroughUi(page, email, password);
+    const token = await page.evaluate(() => localStorage.getItem("token"));
+    expect(token).toBeTruthy();
+    return token!;
+  } finally {
+    await context.close();
+  }
+}
+
+async function registerThroughUi(browser: Browser, email: string, password: string) {
+  const context = await browser.newContext();
+  try {
+    await installTurnstileFixture(context);
+    const page = await context.newPage();
+    await page.goto("/register");
+    await page.getByLabel("Email").fill(email);
+    await page.locator('input[name="password"]').fill(password);
+    await page.getByLabel("Confirm password").fill(password);
+    await page.getByRole("checkbox").check();
+    await expect(page.locator('[data-turnstile-ready="true"]')).toBeVisible({ timeout: 60_000 });
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    const token = await page.evaluate(() => localStorage.getItem("token"));
+    expect(token).toBeTruthy();
+    return token!;
+  } finally {
+    await context.close();
+  }
 }
 
 function localDateTime(offsetHours: number) {
@@ -33,10 +73,11 @@ function localDateTime(offsetHours: number) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-async function loginToken(api: APIRequestContext, email: string, password: string) {
-  const response = await api.post("/api/auth/login", { data: { email, password, turnstile_token: TURNSTILE_TEST_TOKEN } });
-  expect(response.ok()).toBeTruthy();
-  return (await response.json()).access_token as string;
+async function openContextWithToken(browser: Browser, token: string) {
+  const context = await browser.newContext();
+  await context.addInitScript((value) => localStorage.setItem("token", value), token);
+  const page = await context.newPage();
+  return { context, page };
 }
 
 async function provisionEvent(api: APIRequestContext, adminToken: string, title: string, capacity: number) {
@@ -105,7 +146,7 @@ test.describe("Smart Event Management browser acceptance", () => {
     await installTurnstileFixture(userContext);
     const userPage = await userContext.newPage();
     await userPage.goto("/register");
-    await expect(userPage.locator('[data-testid="turnstile-widget"]')).toBeVisible();
+    await expect(userPage.locator('[data-turnstile-ready="true"]')).toBeVisible({ timeout: 60_000 });
     await userPage.getByLabel("Email").fill(userEmail);
     await userPage.locator('input[name="password"]').fill(userPassword);
     await userPage.getByLabel("Confirm password").fill(userPassword);
@@ -212,6 +253,7 @@ test.describe("Smart Event Management browser acceptance", () => {
     await page.goto("/login");
     await page.getByLabel("Email").fill("does-not-exist@integration.example.com");
     await page.getByLabel("Password").fill("WrongPass123!");
+    await expect(page.locator('[data-turnstile-ready="true"]')).toBeVisible({ timeout: 60_000 });
     await page.getByRole("button", { name: /^Log in$/ }).click();
     await expect(page.getByText("Invalid email or password", { exact: true })).toBeVisible();
     await context.close();
@@ -233,38 +275,30 @@ test.describe("Smart Event Management browser acceptance", () => {
     test.skip(!adminPassword, "Set E2E_ADMIN_PASSWORD to the isolated local admin password.");
     const api = await requestFactory.newContext({ baseURL: API });
     const suffix = `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
-    const adminToken = await loginToken(api, adminEmail, adminPassword!);
+    const adminToken = await loginThroughUiToken(browser, adminEmail, adminPassword!);
     const event = await provisionEvent(api, adminToken, `Capacity Event ${suffix}`, 1);
     const firstEmail = `capacity-first-${suffix}@integration.example.com`;
     const secondEmail = `capacity-second-${suffix}@integration.example.com`;
     const firstPassword = "CapacityPass123!";
     const secondPassword = "CapacityPass123!";
-    for (const [email, password] of [[firstEmail, firstPassword], [secondEmail, secondPassword]]) {
-      const response = await api.post("/api/auth/register", { data: { email, password, turnstile_token: TURNSTILE_TEST_TOKEN } });
-      expect(response.ok()).toBeTruthy();
-    }
+    const firstToken = await registerThroughUi(browser, firstEmail, firstPassword);
+    const secondToken = await registerThroughUi(browser, secondEmail, secondPassword);
 
-    const firstContext = await browser.newContext();
-    await installTurnstileFixture(firstContext);
-    const firstPage = await firstContext.newPage();
-    await loginThroughUi(firstPage, firstEmail, firstPassword);
+    const { context: firstContext, page: firstPage } = await openContextWithToken(browser, firstToken);
     await firstPage.goto(`/events/${event.id}`);
     await firstPage.getByRole("button", { name: "Register Now" }).click();
     await firstPage.getByRole("button", { name: "Confirm free registration" }).click();
     await expect(firstPage).toHaveURL(/\/registrations$/);
     await firstContext.close();
 
-    const secondContext = await browser.newContext();
-    await installTurnstileFixture(secondContext);
-    const secondPage = await secondContext.newPage();
-    await loginThroughUi(secondPage, secondEmail, secondPassword);
+    const { context: secondContext, page: secondPage } = await openContextWithToken(browser, secondToken);
     await secondPage.goto(`/events/${event.id}`);
+    await expect(secondPage.getByRole("heading", { name: event.title })).toBeVisible();
     await secondPage.getByRole("button", { name: "Register Now" }).click();
     await secondPage.getByRole("button", { name: "Confirm free registration" }).click();
     await expect(secondPage.getByText("Event is full", { exact: true })).toBeVisible();
     await secondPage.goto("/registrations");
     await expect(secondPage.getByText("No tickets yet.")).toBeVisible();
-    const secondToken = await loginToken(api, secondEmail, secondPassword);
     const tickets = await api.get("/api/tickets/me", { headers: { Authorization: `Bearer ${secondToken}` } });
     expect(await tickets.json()).toHaveLength(0);
     await secondContext.close();
@@ -279,16 +313,11 @@ test.describe("Smart Event Management browser acceptance", () => {
     await expect(publicPage.getByText("Controlled backend failure", { exact: true })).toBeVisible();
     await publicContext.close();
 
-    const api = await requestFactory.newContext({ baseURL: API });
     const suffix = `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
     const email = `assistant-failure-${suffix}@integration.example.com`;
     const password = "AssistantPass123!";
-    const registered = await api.post("/api/auth/register", { data: { email, password, turnstile_token: TURNSTILE_TEST_TOKEN } });
-    expect(registered.ok()).toBeTruthy();
-    const context = await browser.newContext();
-    await installTurnstileFixture(context);
-    const page = await context.newPage();
-    await loginThroughUi(page, email, password);
+    const userToken = await registerThroughUi(browser, email, password);
+    const { context, page } = await openContextWithToken(browser, userToken);
     await page.goto("/ai-assistant");
     await page.route("**/api/agent/chat", (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { message: "Event assistant provider unavailable" } }) }));
     await page.getByLabel("Message").fill("Find upcoming events");
@@ -296,20 +325,17 @@ test.describe("Smart Event Management browser acceptance", () => {
     await expect(page.getByText("Event assistant provider unavailable", { exact: true })).toBeVisible();
     await expect(page.getByText(/\[S\d+\]/)).not.toBeVisible();
     await context.close();
-    await api.dispose();
   });
 
   test("canceled tickets and invalid tickets are rejected in the admin scanner", async ({ browser }) => {
     test.skip(!adminPassword, "Set E2E_ADMIN_PASSWORD to the isolated local admin password.");
     const api = await requestFactory.newContext({ baseURL: API });
     const suffix = `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
-    const adminToken = await loginToken(api, adminEmail, adminPassword!);
+    const adminToken = await loginThroughUiToken(browser, adminEmail, adminPassword!);
     const event = await provisionEvent(api, adminToken, `Canceled Ticket Event ${suffix}`, 2);
     const userEmail = `canceled-ticket-${suffix}@integration.example.com`;
     const userPassword = "CanceledPass123!";
-    const registration = await api.post("/api/auth/register", { data: { email: userEmail, password: userPassword, turnstile_token: TURNSTILE_TEST_TOKEN } });
-    expect(registration.ok()).toBeTruthy();
-    const userToken = (await registration.json()).access_token as string;
+    const userToken = await registerThroughUi(browser, userEmail, userPassword);
     const userHeaders = { Authorization: `Bearer ${userToken}` };
     const joined = await api.post(`/api/events/${event.id}/register`, { headers: userHeaders });
     expect(joined.ok()).toBeTruthy();
@@ -318,10 +344,7 @@ test.describe("Smart Event Management browser acceptance", () => {
     const canceled = await api.post(`/api/events/${event.id}/cancel`, { headers: { Authorization: `Bearer ${adminToken}` } });
     expect(canceled.ok()).toBeTruthy();
 
-    const context = await browser.newContext();
-    await installTurnstileFixture(context);
-    const page = await context.newPage();
-    await loginThroughUi(page, adminEmail, adminPassword!);
+    const { context, page } = await openContextWithToken(browser, adminToken);
     await page.goto("/admin/scan");
     await page.getByLabel("Ticket code").fill(ticketCode);
     await page.getByRole("button", { name: "Verify" }).click();
@@ -334,13 +357,11 @@ test.describe("Smart Event Management browser acceptance", () => {
   });
 });
 
-test('assistant histories are isolated between accounts in the same browser', async ({ page, request }) => {
+test('assistant histories are isolated between accounts in the same browser', async ({ page, browser }) => {
   const suffix = Date.now();
   const tokens: string[] = [];
   for (const name of ['first', 'second']) {
-    const response = await request.post(`${API}/api/auth/register`, { data: { email: `history-${name}-${suffix}@integration.example.com`, password: 'HistoryPass123!', turnstile_token: TURNSTILE_TEST_TOKEN } });
-    expect(response.status()).toBe(201);
-    tokens.push((await response.json()).access_token);
+    tokens.push(await registerThroughUi(browser, `history-${name}-${suffix}@integration.example.com`, 'HistoryPass123!'));
   }
   await page.goto('/');
   await page.evaluate((token) => localStorage.setItem('token', token), tokens[0]);

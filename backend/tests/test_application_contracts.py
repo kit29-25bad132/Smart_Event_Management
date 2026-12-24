@@ -66,8 +66,38 @@ def test_production_hardening_accepts_valid_configuration():
         turnstile_enabled=True,
         turnstile_secret_key="real-production-turnstile-secret",
         rate_limit_enabled=True,
+        rag_embedding_provider="openai_compatible",
+        rag_embedding_endpoint="https://embeddings.example.com/v1/embeddings",
+        rag_embedding_model="embedding-model",
     )
     assert settings.rate_limit_enabled is True
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("agent_model_endpoint", "http://models.example.com/v1/chat/completions"),
+        ("rag_embedding_endpoint", "http://embeddings.example.com/v1/embeddings"),
+        ("rag_ollama_endpoint", "http://localhost:11434/api/embeddings"),
+    ],
+)
+def test_production_rejects_plaintext_provider_endpoints(field, value):
+    options = {
+        "_env_file": None,
+        "environment": "production",
+        "jwt_secret_key": "integration-test-secret-abcdefghijklmnopqrstuvwxyz-123456",
+        "turnstile_enabled": True,
+        "turnstile_secret_key": "real-production-turnstile-secret",
+        "rate_limit_enabled": True,
+        field: value,
+    }
+    if field == "rag_embedding_endpoint":
+        options.update(
+            rag_embedding_provider="openai_compatible",
+            rag_embedding_model="embedding-model",
+        )
+    with pytest.raises(ValueError, match="must use https in production"):
+        Settings(**options)
 
 
 def test_database_url_is_normalized_for_psycopg():
